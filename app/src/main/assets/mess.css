@@ -1,0 +1,76 @@
+/* LaserWerk · Messen */
+.lead{font-size:15px;font-weight:300;line-height:1.55;color:var(--tx2);margin:6px 0 4px}
+.kh-top{display:flex;align-items:center;gap:10px}
+.kproj{display:flex;align-items:center;gap:4px;min-width:0;text-align:left}
+.kproj .page-t{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:74vw}
+.kproj svg{width:22px;height:22px;fill:none;stroke:var(--mu);stroke-width:1.6;flex:none}
+.demo{font-size:10.5px;font-weight:600;letter-spacing:.14em;color:#000;background:var(--warm);border-radius:6px;padding:3px 7px}
+.kprog{height:3px;background:var(--line);border-radius:2px;margin:12px 0 6px;overflow:hidden}
+.kprog i{display:block;height:100%;background:var(--beam);transition:width .3s}
+.ksub{font-size:12.5px}
+.ktabs{margin:14px -22px 4px;padding:0 22px}
+.ks{font-size:12.5px;line-height:1.5;margin:8px 0}
+.khint{font-size:12px;line-height:1.45;margin:6px 0 0;min-height:17px}
+.btn.big{padding:15px;font-size:15.5px}
+.btn.wide{display:block;width:100%;text-align:center;margin-top:10px;padding:12px}
+.btn[disabled]{opacity:.35}
+/* Karte */
+.kmapw{margin:12px -22px 0;height:min(56vh,78vw);border-top:1px solid var(--line);border-bottom:1px solid var(--line);touch-action:none;overflow:hidden;background:#050505}
+.kmapw.heat{height:min(52vh,66vw);margin-top:14px}
+.kmap{width:100%;height:100%;display:block;touch-action:none;user-select:none}
+.kimg{opacity:.34;filter:invert(1) hue-rotate(180deg)}
+.kz{fill:rgba(255,255,255,.035);stroke:rgba(255,255,255,.55);stroke-width:22}
+.kz.cur{fill:rgba(124,214,122,.07);stroke:var(--beam)}
+.kz.nolv{stroke-dasharray:80 60}
+.kzo{fill:none;stroke:rgba(255,255,255,.8);stroke-width:26;pointer-events:none}
+.kex{fill:url(#hatch);stroke:#7d7d7d;stroke-width:18}
+.kwall{stroke:#e5674f;stroke-width:80;stroke-linecap:round}
+.kn{fill:rgba(255,255,255,.75);font:600 220px Manrope,system-ui;text-anchor:middle;pointer-events:none}
+.kl{fill:#c9c9c9;font:500 95px Manrope,system-ui;text-anchor:middle;pointer-events:none}
+.kp{fill:#000;stroke:#7d7d7d;stroke-width:22}
+.kp.done{fill:var(--beam);stroke:var(--beam)}
+.kp.skip{fill:#000;stroke:var(--warm);stroke-dasharray:30 25}
+.kp.excl{fill:#000;stroke:#2c2c2c}
+.kp.xtra{stroke:#fff;stroke-width:30}
+.kp.nx{stroke:#fff;stroke-width:34}
+.kp.now{fill:var(--warm);stroke:#fff;stroke-width:34}
+.kring{fill:none;stroke:var(--warm);stroke-width:40;animation:pulse 1.2s ease-in-out infinite}
+.kh{fill:#fff;stroke:#000;stroke-width:25}
+.kh.a{fill:var(--warm)}
+.hc{stroke:#000;stroke-width:6}
+.hc.est{opacity:.6}
+.mk circle{fill:none;stroke:#fff;stroke-width:40;pointer-events:none}
+.mk text{fill:#fff;font:600 170px Manrope,system-ui;text-anchor:middle;pointer-events:none;paint-order:stroke;stroke:#000;stroke-width:40}
+.kmodes{margin-top:12px}
+/* Messmodus */
+.kls{border:1px solid var(--line2);border-radius:14px;padding:10px 12px;font-size:12.5px;line-height:1.45;color:var(--tx2);margin:12px 0 0;display:flex;align-items:center;gap:10px;justify-content:space-between}
+.kls.ok{border-color:rgba(124,214,122,.5);color:var(--beam)}
+.kls.warn{border-color:rgba(232,176,75,.6);color:var(--warm)}
+.kls .btn{flex:none}
+.kmm{text-align:center;margin-top:10px}
+.kroom{font-size:13px;color:var(--tx2);letter-spacing:.06em;display:flex;justify-content:space-between}
+.kroom span{color:var(--mu)}
+.klabel{font-size:54px;font-weight:200;letter-spacing:.01em;line-height:1.1;margin:4px 0 6px}
+.klabel small{display:block;font-size:13px;color:var(--warm);font-weight:500;letter-spacing:.08em}
+.kmini{height:28vh;border:1px solid var(--line);border-radius:16px;overflow:hidden;background:#050505}
+.kpos{font-size:12.5px;color:var(--tx2);line-height:1.55;margin:10px 0 4px}
+.kold{font-size:12.5px;color:var(--warm);margin:6px 0}
+.kinw{display:flex;align-items:baseline;justify-content:center;gap:10px;border-bottom:1px solid var(--tx);margin:8px 0 4px}
+.kin{width:70%;background:transparent;border:0;color:var(--tx);font:200 58px Manrope,system-ui;text-align:center;outline:none;padding:4px 0;user-select:text}
+.kinw span{font-size:18px;color:var(--mu)}
+.kin2{font-size:22px;margin-top:6px}
+.kmsg{min-height:22px;font-size:13px;color:var(--warm);line-height:1.45;margin:6px 0}
+.kmsg .btn{margin-left:8px}
+.kmm .big-row .btn{padding:11px 4px;font-size:12.5px}
+/* Werte & Auswertung */
+.kw{cursor:pointer}
+.kv{font-variant-numeric:tabular-nums;font-size:16px;font-weight:300}
+.kstats{display:grid;grid-template-columns:1fr 1fr;gap:16px 12px;margin:16px 0 6px}
+.kstats b{display:block;font-size:30px;font-weight:200;font-variant-numeric:tabular-nums}
+.kstats small{font-size:11.5px;color:var(--mu)}
+.kleg{margin-top:12px}
+.kbar{height:12px;border-radius:6px}
+.kticks{display:flex;justify-content:space-between;font-size:11px;color:var(--tx2);margin-top:4px;font-variant-numeric:tabular-nums}
+.kkeys{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:11.5px;color:var(--tx2);margin-top:6px}
+.kkeys i{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-2px;margin-right:5px;box-sizing:border-box}
+.kkeys i.hz{background:repeating-linear-gradient(45deg,#4ac16d 0 3px,#173 3px 6px)}

@@ -1,0 +1,693 @@
+/* LaserWerk · Messen (KellerMess) – Bodenvermessung mit dem Kreuzlinienlaser */
+'use strict';
+const MS = (() => {
+  const S = {p: null, list: [], tab: 'plan', mode: 'view', vb: null, excA: null, moveId: null, ret: null, hm: 'height', est: false,
+    q: '', fst: 'all', froom: 'all', drag: null, tiltBase: null, lastHmTap: null, pendingImport: null, warnOk: false};
+  const IMG = {bestaetigt: {src: 'plan-bestaetigt.png', w: 1319, h: 817}, original: {src: 'plan-original.png', w: 1319, h: 747}};
+  const fname = id => 'km_' + id.replace(/[^A-Za-z0-9]/g, '') + '.json';
+  const num = v => { const n = parseFloat(String(v).replace(',', '.')); return isFinite(n) ? n : null; };
+  const f1 = (x, d = 1) => x == null || !isFinite(x) ? '–' : (Math.round(x * Math.pow(10, d)) / Math.pow(10, d)).toFixed(d).replace('.', ',');
+  const mm = x => x == null ? '–' : Math.round(x) + ' mm';
+  const m2 = x => f1(x, 2) + ' m²';
+  const vib = () => { if (S.p && S.p.settings.vibrate && navigator.vibrate) try { navigator.vibrate(35); } catch (e) {} };
+  const roomById = id => S.p.rooms.find(r => r.id === id);
+  const ptById = id => S.p.points.find(x => x.id === id);
+  const STL = {open: 'offen', done: 'gemessen', skip: 'übersprungen', excl: 'ausgeschlossen'};
+  const KIND = {grid: 'Raster', extra: 'Zusatz', 'tuer-l': 'Tür links', 'tuer-m': 'Tür mittig', 'tuer-r': 'Tür rechts', ecke: 'Ecke', senke: 'Senke', erhebung: 'Erhebung', kontroll: 'Kontrollpunkt'};
+
+  /* ================= Speichern ================= */
+  function persist() {
+    const p = S.p; if (!p) return false;
+    p.updated = Date.now();
+    const text = JSON.stringify(p);
+    try {
+      if (N) return N.fsWrite(fname(p.id), text);
+      localStorage.setItem('km_' + p.id, text); return true;
+    } catch (e) { return false; }
+  }
+  function readProj(id) {
+    try {
+      const t = N ? N.fsRead(fname(id)) : localStorage.getItem('km_' + id);
+      if (!t) return null; const o = JSON.parse(t); return KM.validateBackup(o).length ? null : KM.migrate(o);
+    } catch (e) { return null; }
+  }
+  function loadList() {
+    let ids = [];
+    try {
+      if (N) ids = JSON.parse(N.fsList()).map(n => n.replace(/^km_|\.json$/g, ''));
+      else ids = Object.keys(localStorage).filter(k => k.startsWith('km_')).map(k => k.slice(3));
+    } catch (e) {}
+    S.list = ids.map(id => { const o = readProj(id); return o ? {id: o.id, name: o.name, demo: o.demo, updated: o.updated, n: o.points.length, m: Object.keys(o.meas).length} : null; }).filter(Boolean)
+      .sort((a, b) => b.updated - a.updated);
+  }
+  function open(id) { const o = readProj(id); if (!o) { toast('Projekt konnte nicht geladen werden'); return; } S.p = o; S.vb = null; LS.set('kmCur', id); }
+  function createProject(demo) {
+    const p = KM.newProject(demo ? 'DEMO – Beispielwerte' : 'Keller', demo);
+    if (demo) {
+      p.confirm = {calib: true, bounds: true, grid: true, ref: true}; p.ref.desc = 'Demo: Laserlinie ca. 1 m über Boden';
+      KM.generateGrid(p);
+      p.points.forEach((pt, i) => {
+        if (i % 23 === 7) { pt.status = 'skip'; return; }
+        const v = Math.round(1000 + 11 * Math.sin(pt.x / 2100) + 7 * Math.cos(pt.y / 1400) + pt.x / 16460 * 14 + ((i * 37) % 5) - 2);
+        KM.setMeasurement(p, pt.id, v, 'demo');
+      });
+      p.hist = [];
+    }
+    S.p = p; LS.set('kmCur', p.id);
+    if (!persist()) toast('Speichern fehlgeschlagen');
+    loadList();
+  }
+
+  /* ================= Karte (SVG in mm) ================= */
+  function fullBox(p) {
+    const b = KM.bbox(p.rooms.flatMap(r => r.zones.map(z => z.poly)));
+    return [b.x0 - 300, b.y0 - 300, b.x1 - b.x0 + 600, b.y1 - b.y0 + 600];
+  }
+  const VIR = ['#440154', '#46327e', '#365c8d', '#277f8e', '#1fa187', '#4ac16d', '#a0da39', '#fde725'];
+  function ramp(t) {
+    t = Math.max(0, Math.min(1, t)); const k = t * (VIR.length - 1), i = Math.floor(k), f = k - i;
+    const a = VIR[i], b = VIR[Math.min(VIR.length - 1, i + 1)];
+    const c = j => Math.round(parseInt(a.substr(j, 2), 16) * (1 - f) + parseInt(b.substr(j, 2), 16) * f);
+    return 'rgb(' + c(1) + ',' + c(3) + ',' + c(5) + ')';
+  }
+  /* Wert je Punkt für die Heatmap */
+  function heatValues(an) {
+    const p = S.p, out = [];
+    an.all.forEach(i => {
+      if (i.pt.status === 'excl') return;
+      let d = i.d, est = false;
+      if (d == null && S.est) { d = KM.estimate(p, i.pt, an); est = d != null; }
+      let v = null, cut = false, thick = false;
+      if (d != null) {
+        if (S.hm === 'height') v = an.maxD != null ? an.maxD - d : null;
+        else if (i.room.level && an.z != null) { v = d - (i.room.finish || 0) - an.z; cut = v < 0; thick = v > p.mat.maxLayer; }
+      }
+      out.push({i, d, v, est, cut, thick});
+    });
+    return out;
+  }
+  function heatRange(hv, an) {
+    if (S.hm === 'height') return [0, Math.max(1, an.diff || 1)];
+    const vs = hv.filter(h => h.v != null && !h.cut).map(h => h.v);
+    return [0, Math.max(S.p.mat.maxLayer, vs.length ? Math.max(...vs) : 1)];
+  }
+  function mapSVG(o) {
+    const p = S.p; o = o || {};
+    const vb = o.vb || S.vb || fullBox(p);
+    const c = p.calib, kx = c.m[0] / (c.px[2] - c.px[0]), ky = c.m[1] / (c.px[3] - c.px[1]), im = IMG[c.img] || IMG.bestaetigt;
+    let s = `<svg class="kmap${o.cls ? ' ' + o.cls : ''}" viewBox="${vb.join(' ')}" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet">`;
+    s += '<defs><pattern id="hatch" width="160" height="160" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M0 0V160" stroke="#7d7d7d" stroke-width="30"/></pattern>' +
+      '<pattern id="hatchE" width="120" height="120" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M0 0V120" stroke="rgba(0,0,0,.55)" stroke-width="40"/></pattern>';
+    if (o.heat) p.rooms.forEach(r => { s += `<clipPath id="cl-${r.id}">${r.zones.map(z => `<polygon points="${z.poly.map(q => q.join(',')).join(' ')}"/>`).join('')}</clipPath>`; });
+    s += '</defs>';
+    if (!o.noImg) s += `<image class="kimg" href="${im.src}" x="${-c.px[0] * kx}" y="${-c.px[1] * ky}" width="${im.w * kx}" height="${im.h * ky}" preserveAspectRatio="none"/>`;
+    p.rooms.forEach(r => {
+      const cur = o.room && o.room === r.id;
+      r.zones.forEach(z => { s += `<polygon class="kz${cur ? ' cur' : ''}${r.level ? '' : ' nolv'}" points="${z.poly.map(q => q.join(',')).join(' ')}"/>`; });
+    });
+    /* Heatmap-Zellen */
+    if (o.heat) {
+      const an = o.an, hv = o.hv, [lo, hi] = heatRange(hv, an), g = p.grid.g;
+      hv.forEach(h => {
+        const x = h.i.pt.x - g / 2, y = h.i.pt.y - g / 2;
+        const fill = h.v == null ? '#262626' : h.cut ? '#e5674f' : ramp((h.v - lo) / (hi - lo || 1));
+        s += `<rect class="hc${h.est ? ' est' : ''}" data-hp="${h.i.pt.id}" x="${x}" y="${y}" width="${g}" height="${g}" fill="${fill}" clip-path="url(#cl-${h.i.room.id})"/>`;
+        if (h.est) s += `<rect x="${x}" y="${y}" width="${g}" height="${g}" fill="url(#hatchE)" clip-path="url(#cl-${h.i.room.id})" pointer-events="none"/>`;
+        if (h.thick) s += `<rect x="${x + 25}" y="${y + 25}" width="${g - 50}" height="${g - 50}" fill="none" stroke="#e8b04b" stroke-width="40" pointer-events="none" clip-path="url(#cl-${h.i.room.id})"/>`;
+      });
+      p.rooms.forEach(r => r.zones.forEach(z => { s += `<polygon class="kzo" points="${z.poly.map(q => q.join(',')).join(' ')}"/>`; }));
+      if (an.highest) s += `<g class="mk hi"><circle cx="${an.highest.pt.x}" cy="${an.highest.pt.y}" r="150"/><text x="${an.highest.pt.x}" y="${an.highest.pt.y - 210}">▲ höchster</text></g>`;
+      if (an.lowest) s += `<g class="mk lo"><circle cx="${an.lowest.pt.x}" cy="${an.lowest.pt.y}" r="150"/><text x="${an.lowest.pt.x}" y="${an.lowest.pt.y - 210}">▼ tiefster</text></g>`;
+    }
+    p.rooms.forEach(r => (r.excl || []).forEach(e => { s += `<polygon class="kex" data-ex="${r.id}:${e.id}" points="${e.poly.map(q => q.join(',')).join(' ')}"/>`; }));
+    p.walls.forEach(w => { s += `<line class="kwall" x1="${w.line[0][0]}" y1="${(w.line[0][1] + w.line[1][1]) / 2}" x2="${w.line[1][0]}" y2="${(w.line[0][1] + w.line[1][1]) / 2}"/>`; });
+    /* Punkte */
+    if (!o.heat && !o.noPts) {
+      const big = vb[2] < 6000;
+      p.points.forEach(pt => {
+        if (o.room && pt.room !== o.room && !o.allPts) return;
+        const cls = 'kp ' + pt.status + (pt.kind !== 'grid' ? ' xtra' : '') + (o.cur === pt.id ? ' now' : '') + (o.next === pt.id ? ' nx' : '');
+        s += `<circle class="${cls}" data-pt="${pt.id}" cx="${pt.x}" cy="${pt.y}" r="${o.cur === pt.id ? 150 : big ? 75 : 60}"/>`;
+        if (big && o.labels) s += `<text class="kl" x="${pt.x}" y="${pt.y - 110}">${esc(pt.label.split('-')[1] || pt.label)}</text>`;
+      });
+      if (o.cur) { const c2 = ptById(o.cur); if (c2) s += `<circle class="kring" cx="${c2.x}" cy="${c2.y}" r="260"/>`; }
+    }
+    /* Raumnamen */
+    if (!o.noNames) p.rooms.forEach(r => { const b = KM.bbox(r.zones.map(z => z.poly)), z0 = r.zones[r.zones.length - 1]; const cb = KM.bbox([z0.poly]); s += `<text class="kn" x="${(cb.x0 + cb.x1) / 2}" y="${cb.y0 + 260}">${esc(r.code)}</text>`; });
+    /* Editor-Griffe */
+    if (S.mode === 'edit' && o.edit) p.rooms.forEach((r, ri) => r.zones.forEach((z, zi) => z.poly.forEach((q, vi) => { s += `<circle class="kh" data-h="${ri}:${zi}:${vi}" cx="${q[0]}" cy="${q[1]}" r="140"/>`; })));
+    if (S.excA && o.edit) s += `<circle class="kh a" cx="${S.excA[0]}" cy="${S.excA[1]}" r="120"/>`;
+    s += '</svg>';
+    return s;
+  }
+  /* Zoomen & Verschieben mit Fingern */
+  function bindMap(el, onTap, opts) {
+    const svg = el.querySelector('svg'); if (!svg) return;
+    const ptrs = new Map(); let start = null, moved = false;
+    const toMm = (cx, cy) => { const pt = svg.createSVGPoint(); pt.x = cx; pt.y = cy; const m = svg.getScreenCTM(); if (!m) return [0, 0]; const r = pt.matrixTransform(m.inverse()); return [r.x, r.y]; };
+    const getVB = () => svg.getAttribute('viewBox').split(' ').map(Number);
+    const setVB = v => { svg.setAttribute('viewBox', v.join(' ')); if (!opts || !opts.fixed) S.vb = v; };
+    svg.addEventListener('pointerdown', e => {
+      svg.setPointerCapture(e.pointerId);
+      ptrs.set(e.pointerId, [e.clientX, e.clientY]);
+      const h = e.target.closest && e.target.closest('[data-h]');
+      if (h && S.mode === 'edit') { const [ri, zi, vi] = h.dataset.h.split(':').map(Number); S.drag = {ri, zi, vi}; }
+      start = {vb: getVB(), pts: [...ptrs.values()].map(a => a.slice()), t: e.target}; moved = false;
+    });
+    svg.addEventListener('pointermove', e => {
+      if (!ptrs.has(e.pointerId) || !start) return;
+      ptrs.set(e.pointerId, [e.clientX, e.clientY]);
+      const cur = [...ptrs.values()];
+      if (Math.hypot(cur[0][0] - start.pts[0][0], cur[0][1] - start.pts[0][1]) > 6) moved = true;
+      if (S.drag) {
+        const q = toMm(e.clientX, e.clientY), r = S.p.rooms[S.drag.ri];
+        r.zones[S.drag.zi].poly[S.drag.vi] = [Math.round(q[0] / 10) * 10, Math.round(q[1] / 10) * 10];
+        const hEl = svg.querySelector(`[data-h="${S.drag.ri}:${S.drag.zi}:${S.drag.vi}"]`); if (hEl) { hEl.setAttribute('cx', q[0]); hEl.setAttribute('cy', q[1]); }
+        return;
+      }
+      if (opts && opts.fixed) return;
+      const r = svg.getBoundingClientRect(), v = start.vb;
+      if (cur.length >= 2 && start.pts.length >= 2) {
+        const d0 = Math.hypot(start.pts[0][0] - start.pts[1][0], start.pts[0][1] - start.pts[1][1]), d1 = Math.hypot(cur[0][0] - cur[1][0], cur[0][1] - cur[1][1]);
+        const f = Math.max(0.15, Math.min(6, d0 / (d1 || 1)));
+        const w = Math.max(1500, Math.min(30000, v[2] * f)), hh = w * v[3] / v[2];
+        const mx = (start.pts[0][0] + start.pts[1][0]) / 2, my = (start.pts[0][1] + start.pts[1][1]) / 2;
+        const fx = (mx - r.left) / r.width, fy = (my - r.top) / r.height;
+        setVB([v[0] + fx * (v[2] - w), v[1] + fy * (v[3] - hh), w, hh]);
+      } else if (cur.length === 1) {
+        const sc = v[2] / r.width;
+        setVB([v[0] - (cur[0][0] - start.pts[0][0]) * sc, v[1] - (cur[0][1] - start.pts[0][1]) * sc, v[2], v[3]]);
+      }
+    });
+    const end = e => {
+      ptrs.delete(e.pointerId);
+      if (S.drag) { const d = S.drag; S.drag = null; persist(); if (Object.keys(S.p.meas).length) toast('Grenze geändert – vorhandene Punkte bleiben, wie sie sind'); render(); return; }
+      if (!moved && start && ptrs.size === 0) { const q = toMm(e.clientX, e.clientY); onTap && onTap(q, start.t); }
+      if (ptrs.size === 0) start = null; else start = {vb: getVB(), pts: [...ptrs.values()].map(a => a.slice()), t: null};
+    };
+    svg.addEventListener('pointerup', end); svg.addEventListener('pointercancel', e => { ptrs.delete(e.pointerId); start = null; S.drag = null; });
+    svg.addEventListener('wheel', e => { e.preventDefault(); const v = getVB(), f = e.deltaY > 0 ? 1.15 : 0.87, q = toMm(e.clientX, e.clientY); setVB([q[0] - (q[0] - v[0]) * f, q[1] - (q[1] - v[1]) * f, v[2] * f, v[3] * f]); }, {passive: false});
+  }
+
+  /* ================= Render ================= */
+  const TABS = [['plan', 'Plan'], ['mess', 'Messen'], ['werte', 'Werte'], ['ausw', 'Auswertung'], ['mat', 'Material'], ['exp', 'Export']];
+  function render() {
+    const root = $('#messBody'); if (!root) return;
+    if (!S.p) { const id = LS.get('kmCur', null); if (id) open(id); }
+    if (!S.p) {
+      loadList();
+      if (S.list.length) { open(S.list[0].id); }
+    }
+    if (!S.p) {
+      root.innerHTML = `<div class="page-t">Messen</div><p class="lead">Boden mit dem Kreuzlinienlaser vermessen: Abstand Boden → Laserlinie an jedem Rasterpunkt eintragen, LaserWerk rechnet Höhen, Schichtdicke und Ausgleichsmasse aus.</p>
+        ${sec('Projekt', '', `<button class="btn solid wide" data-k="newKeller">Kellerprojekt anlegen</button><p class="muted" style="font-size:12.5px;line-height:1.5">Mit deinem Grundriss: 8 Räume, ca. 138 m². Kalibrierung, Grenzen und Raster bestätigst du vor dem Messen.</p><button class="btn wide" data-k="newDemo">Demoprojekt mit Beispielwerten</button>`)}`;
+      return;
+    }
+    const p = S.p, an = KM.analyze(p);
+    const tot = p.points.filter(x => x.status !== 'excl').length, done = p.points.filter(x => x.status === 'done').length;
+    let h = `<div class="kh-top"><button class="kproj" data-k="proj"><span class="page-t">${esc(p.name)}</span><svg viewBox="0 0 24 24"><path d="M7 10l5 5 5-5"/></svg></button>${p.demo ? '<span class="demo">DEMO</span>' : ''}</div>
+      <div class="kprog"><i style="width:${tot ? done / tot * 100 : 0}%"></i></div><div class="muted ksub">${done} von ${tot} Punkten gemessen${an.locked.length ? ' · <span class="tagw">Session ungeprüft</span>' : ''}</div>
+      <div class="chips row ktabs">${TABS.map(t => `<button class="chip ${S.tab === t[0] ? 'on' : ''}" data-tab="${t[0]}">${t[1]}</button>`).join('')}</div><div id="kTab"></div>`;
+    root.innerHTML = h;
+    ({plan: rPlan, mess: rMess, werte: rWerte, ausw: rAusw, mat: rMat, exp: rExp})[S.tab](an);
+    if (N) N.keepScreen((S.tab === 'mess' && p.settings.keepAwake) || (cfg.keepScreen && conn === 'on'));
+  }
+  const tabEl = () => $('#kTab');
+
+  /* ---------- Plan ---------- */
+  function rPlan(an) {
+    const p = S.p, c = p.confirm, ok = v => v ? '<span class="tagok">✓</span>' : '<span class="tagw">offen</span>';
+    const measured = Object.keys(p.meas).length > 0;
+    let h = `<div class="kmapw" id="kMap">${mapSVG({edit: true, labels: true})}</div>
+      <div class="chips kmodes">${[['view', 'Ansehen'], ['edit', 'Ecken verschieben'], ['excl', 'Ausschluss zeichnen'], ['add', 'Zusatzpunkt'], ['move', 'Punkt verschieben']].map(m => `<button class="chip ${S.mode === m[0] ? 'on' : ''}" data-mode="${m[0]}">${m[1]}</button>`).join('')}<button class="chip" data-k="fit">Ganzer Plan</button><button class="chip" data-k="img">${p.calib.img === 'original' ? 'Bild: Original' : 'Bild: bestätigt'}</button></div>
+      <div class="muted khint">${({view: 'Zwei Finger zum Zoomen, ein Finger zum Verschieben. Punkt antippen für Details.', edit: 'Weiße Griffe an den Ecken ziehen. Raster danach neu erzeugen.', excl: S.excA ? 'Zweite Ecke des Ausschlusses antippen.' : 'Erste Ecke antippen – z. B. Treppenstufen, Schacht, Einbau. Bestehenden Ausschluss antippen zum Löschen.', add: 'Stelle antippen, an der ein Zusatzpunkt hinkommt (Tür, Ecke, Senke …).', move: S.moveId ? 'Neue Position für ' + esc((ptById(S.moveId) || {}).label) + ' antippen.' : 'Erst einen Punkt antippen, dann die neue Stelle.'})[S.mode]}</div>`;
+    h += sec('1 · Kalibrierung', ok(c.calib), `<div class="f2"><div><label>Gesamtbreite oben (m)</label><input class="inp" id="cX" inputmode="decimal" value="${f1(p.calib.m[0] / 1000, 2)}"></div><div><label>Höhe links (m)</label><input class="inp" id="cY" inputmode="decimal" value="${f1(p.calib.m[1] / 1000, 2)}"></div></div>
+      <p class="muted ks">Vorgabe aus dem Plan: 16,46 m oben, 9,08 m links. Miss beide Maße vor Ort nach und trag sie hier ein. Exakte Maße nicht aus Bildpixeln ableiten.</p><button class="btn ${c.calib ? '' : 'solid'} wide" data-k="calib">${c.calib ? 'Erneut übernehmen' : 'Übernehmen & bestätigen'}</button>`);
+    h += sec('2 · Grenzen & Hindernisse', ok(c.bounds), `<p class="muted ks">Prüfe Raumgrenzen und die Lage der Treppe vor Ort. Treppenstufen, Schächte und Einbauten als Ausschluss zeichnen. Die bestehende Wand zwischen Flur und Treppe ist rot markiert – die Punkte führen links um sie herum.</p>
+      <button class="btn ${c.bounds ? '' : 'solid'} wide" data-k="bounds">${c.bounds ? 'Bestätigt' : 'Grenzen bestätigen'}</button>`);
+    h += sec('3 · Raster', ok(c.grid) + ' · ' + p.points.length + ' Punkte', `<div class="chips">${[250, 500, 750, 1000].map(g => `<button class="chip ${p.grid.g === g ? 'on' : ''}" data-grid="${g}">${g / 10} cm</button>`).join('')}</div>
+      <div class="f2"><div><label>Ursprung X (mm)</label><input class="inp" id="gOx" inputmode="numeric" value="${p.grid.ox}"></div><div><label>Ursprung Y (mm)</label><input class="inp" id="gOy" inputmode="numeric" value="${p.grid.oy}"></div></div>
+      <p class="muted ks">Raster neu erzeugen behält alle gemessenen, übersprungenen, ausgeschlossenen und Zusatzpunkte samt Nummer. Nur offene Rasterpunkte werden ersetzt.</p><button class="btn ${c.grid ? '' : 'solid'} wide" data-k="grid">${p.points.length ? 'Raster neu erzeugen' : 'Punkte erzeugen'}</button>`);
+    h += sec('4 · Räume & Reihenfolge', '', p.roomOrder.map((id, i) => { const r = roomById(id), n = p.points.filter(x => x.room === id).length; return `<div class="rowx"><div class="l">${esc(r.code)} · ${esc(r.name)}<small>${n} Punkte · ${m2(r.area)}${r.level ? '' : ' · nicht nivellieren'}${r.zones.length > 1 ? ' · ' + r.zones.length + ' Teilflächen' : ''}</small></div><button class="ring-btn small" data-up="${i}" aria-label="Nach oben"><svg viewBox="0 0 24 24"><path d="M7 14l5-5 5 5"/></svg></button><button class="btn" data-room="${id}">Ändern</button></div>`; }).join('') + '<p class="muted ks">Gemessen wird raumweise in Schlangenlinien. Start im offenen Bereich (FT).</p>');
+    h += sec('5 · Laserreferenz', ok(c.ref), `<label class="muted" style="font-size:11.5px">Beschreibung der Referenz</label><input class="inp" id="rDesc" placeholder="z. B. Linie ca. 1 m über Boden, Markierung an 4 Wänden" value="${esc(p.ref.desc)}">
+      <div class="f2"><div><label>Ungefähre Höhe (mm)</label><input class="inp" id="rH" inputmode="numeric" value="${p.ref.heightMm}"></div><div><label>Plausibel von–bis (mm)</label><input class="inp" id="rPl" inputmode="numeric" value="${p.plaus.min}–${p.plaus.max}"></div></div>
+      <p class="muted ks">Feste horizontale Laserlinie, an mehreren Wänden dauerhaft markieren. Bei Laserwechsel die Referenz übertragen und unter Auswertung → Sessions mit einem Kontrollpunkt prüfen.</p><button class="btn ${c.ref ? '' : 'solid'} wide" data-k="ref">${c.ref ? 'Gespeichert' : 'Referenz bestätigen'}</button>`);
+    const ready = c.calib && c.bounds && c.grid && c.ref && p.points.length;
+    h += `<div class="sec"><button class="btn solid wide big" data-k="start" ${ready ? '' : 'disabled'}>${measured ? 'Weiter messen' : 'Messen starten'}</button>${ready ? '' : '<p class="muted ks" style="text-align:center">Erst die Schritte 1–5 bestätigen.</p>'}</div>`;
+    tabEl().innerHTML = h;
+    bindMap($('#kMap'), planTap);
+  }
+  function planTap(q, t) {
+    const p = S.p;
+    const ptEl = t && t.closest && t.closest('[data-pt]');
+    if (S.mode === 'excl') {
+      const ex = t && t.closest && t.closest('[data-ex]');
+      if (ex && !S.excA) { const [rid, eid] = ex.dataset.ex.split(':'); if (confirm('Diesen Ausschluss löschen?')) { const r = roomById(rid); r.excl = r.excl.filter(e => e.id !== eid); persist(); render(); } return; }
+      if (!S.excA) { if (!p.rooms.some(r => r.zones.some(z => KM.pip(q, z.poly)))) return toast('Bitte innerhalb eines Raums tippen'); S.excA = [Math.round(q[0]), Math.round(q[1])]; return render(); }
+      const a = S.excA; S.excA = null; const r = p.rooms.find(rr => rr.zones.some(z => KM.pip(a, z.poly)));
+      if (r && Math.abs(q[0] - a[0]) > 50 && Math.abs(q[1] - a[1]) > 50) {
+        const x0 = Math.min(a[0], q[0]), x1 = Math.max(a[0], q[0]), y0 = Math.min(a[1], q[1]), y1 = Math.max(a[1], q[1]);
+        r.excl.push({id: KM.uid(), poly: [[x0, y0], [x1, y0], [x1, y1], [x0, y1]].map(v => v.map(Math.round))});
+        const hit = p.points.filter(pt => pt.room === r.id && pt.status === 'open' && pt.kind === 'grid' && !KM.inRoom([pt.x, pt.y], r));
+        p.points = p.points.filter(pt => !hit.includes(pt));
+        const hm = p.points.filter(pt => pt.room === r.id && pt.status !== 'excl' && !KM.inRoom([pt.x, pt.y], r));
+        hm.forEach(pt => KM.setStatus(p, pt.id, 'excl'));
+        KM.orderPoints(p); persist();
+        toast('Ausschluss angelegt' + (hit.length ? ' · ' + hit.length + ' offene Punkte entfernt' : '') + (hm.length ? ' · ' + hm.length + ' Punkte ausgeschlossen' : ''));
+      }
+      return render();
+    }
+    if (S.mode === 'move') {
+      if (!S.moveId) { if (ptEl) { S.moveId = ptEl.dataset.pt; render(); } return; }
+      const pt = ptById(S.moveId); const r = roomById(pt.room);
+      if (!KM.inRoom(q, r)) return toast('Nur innerhalb von ' + r.code + ' möglich');
+      pt.x = Math.round(q[0]); pt.y = Math.round(q[1]); pt.touched = true; S.moveId = null; KM.orderPoints(p); persist(); toast(pt.label + ' verschoben'); return render();
+    }
+    if (ptEl) return pointSheet(ptEl.dataset.pt);
+    if (S.mode === 'add') {
+      if (!KM.roomOf(p, q)) return toast('Nur in begehbaren Flächen');
+      openSheet('Zusatzpunkt', `<p>Welche Art von Punkt?</p><div class="chips" id="kAdd">${Object.entries(KIND).filter(k => k[0] !== 'grid').map(k => `<button class="chip" data-kind="${k[0]}">${k[1]}</button>`).join('')}</div>`);
+      $('#kAdd').onclick = e => { const b = e.target.closest('[data-kind]'); if (!b) return; const pt = KM.addPoint(p, q[0], q[1], b.dataset.kind); $('#sheet').hidden = true; if (pt && persist()) toast(pt.label + ' angelegt'); render(); };
+    }
+  }
+
+  /* ---------- Punkt-Details ---------- */
+  function pointSheet(id, from) {
+    const p = S.p, pt = ptById(id); if (!pt) return;
+    const r = roomById(pt.room), m = p.meas[id], s = m ? KM.session(p, m.ses) : null, n = KM.norm(p, id);
+    const an = KM.analyze(p), it = an.all.find(i => i.pt === pt);
+    openSheet(pt.label + ' · ' + r.name, `<div class="muted ks">${KIND[pt.kind] || pt.kind} · ${STL[pt.status]} · x ${f1(pt.x / 1000, 2)} m, y ${f1(pt.y / 1000, 2)} m</div>
+      ${m ? `<div class="result">${m.raw} mm<small>Rohwert · ${esc(s ? s.name : '?')}${s && s.offset ? ' · normalisiert ' + n + ' mm' : ''}${it && it.layer != null ? ' · Schicht ' + f1(it.layer, 0) + ' mm' : ''}</small></div>` : '<div class="result">–<small>noch nicht gemessen</small></div>'}
+      <input class="inp kin2" id="psIn" inputmode="numeric" pattern="[0-9]*" enterkeyhint="done" placeholder="Abstand Boden → Laserlinie in mm" value="${m ? m.raw : ''}">
+      <div id="psMsg" class="kmsg"></div>
+      <div class="big-row"><button class="btn solid" id="psSave">Speichern</button><button class="btn" id="psGo">Hier messen</button></div>
+      <div class="acts" style="margin-top:12px">
+        ${pt.status !== 'skip' ? '<button class="chip" data-ps="skip">Überspringen</button>' : '<button class="chip" data-ps="open">Wieder offen</button>'}
+        ${pt.status !== 'excl' ? '<button class="chip" data-ps="excl">Deaktivieren</button>' : '<button class="chip" data-ps="open">Aktivieren</button>'}
+        ${m ? '<button class="chip" data-ps="clear">Wert löschen</button>' : ''}
+        <button class="chip" data-ps="move">Verschieben</button>
+        ${pt.kind !== 'kontroll' ? '<button class="chip" data-ps="ctrl">Als Kontrollpunkt</button>' : ''}
+        ${pt.kind !== 'grid' && !m ? '<button class="chip" data-ps="del">Punkt löschen</button>' : ''}
+      </div>`);
+    const save = () => {
+      const v = KM.parseInput($('#psIn').value, p.plaus);
+      if (v.empty) return $('#psMsg').textContent = 'Leer bleibt ungemessen. Zum Entfernen „Wert löschen“.';
+      if (v.err) return $('#psMsg').textContent = v.err;
+      if (!commit(id, v.v)) return $('#psMsg').textContent = 'Speichern fehlgeschlagen – nichts geändert.';
+      $('#sheet').hidden = true; toast(pt.label + ': ' + v.v + ' mm gespeichert'); render();
+    };
+    $('#psSave').onclick = save; $('#psIn').onkeydown = e => { if (e.key === 'Enter') save(); };
+    $('#psGo').onclick = () => { $('#sheet').hidden = true; goMeasure(id, true); };
+    $('#sheetBody').querySelector('.acts').onclick = e => {
+      const b = e.target.closest('[data-ps]'); if (!b) return; const a = b.dataset.ps;
+      if (a === 'clear') { if (!confirm('Messwert von ' + pt.label + ' löschen? Der Punkt wird wieder offen.')) return; KM.clearMeasurement(p, id); }
+      else if (a === 'del') { if (!confirm(pt.label + ' löschen?')) return; p.points = p.points.filter(x => x !== pt); KM.orderPoints(p); }
+      else if (a === 'move') { S.tab = 'plan'; S.mode = 'move'; S.moveId = id; $('#sheet').hidden = true; persist(); return render(); }
+      else if (a === 'ctrl') { pt.kind = 'kontroll'; pt.touched = true; }
+      else KM.setStatus(p, id, a === 'open' ? (p.meas[id] ? 'done' : 'open') : a);
+      if (!persist()) toast('Speichern fehlgeschlagen');
+      $('#sheet').hidden = true; render();
+    };
+  }
+  /* Messwert festschreiben – nur wenn das lokale Speichern klappt */
+  function commit(id, v) {
+    const p = S.p; KM.setMeasurement(p, id, v);
+    if (typeof tilt !== 'undefined' && tilt && typeof live === 'function' && live()) p.meas[id].tilt = [Math.round(tilt.x * 1000) / 1000, Math.round(tilt.y * 1000) / 1000];
+    if (!persist()) { KM.undo(p); return false; }
+    return true;
+  }
+
+  /* ---------- Messmodus ---------- */
+  function goMeasure(id, edit) {
+    const p = S.p;
+    if (edit && p.pos.cur && p.pos.cur !== id) S.ret = p.pos.cur;
+    p.pos.cur = id; persist(); S.tab = 'mess'; render();
+  }
+  function curPoint() {
+    const p = S.p; let c = p.pos.cur && ptById(p.pos.cur);
+    if (!c || c.status === 'excl') { c = KM.nextOpen(p, null); p.pos.cur = c ? c.id : null; }
+    return c;
+  }
+  function laserStrip() {
+    if (typeof conn === 'undefined' || conn !== 'on') return '<div class="kls off">Laser nicht verbunden – Messen geht trotzdem. Verbunden zeigt LaserWerk hier, ob der Laser waagerecht steht.</div>';
+    if (!tilt || !live()) return '<div class="kls">Laser verbunden · warte auf Meldung</div>';
+    const bad = tiltBad();
+    let moved = '';
+    if (S.tiltBase && Math.hypot(tilt.x - S.tiltBase[0], tilt.y - S.tiltBase[1]) > 0.25) moved = `<div class="kls warn">Neigung hat sich um ${f1(Math.hypot(tilt.x - S.tiltBase[0], tilt.y - S.tiltBase[1]), 2)}° geändert – wurde der Laser bewegt? Kontrollpunkt prüfen. <button class="btn" data-k="tiltOk">Passt</button></div>`;
+    return `<div class="kls ${bad ? 'warn' : 'ok'}">${bad ? 'Laser steht zu schief – nicht messen' : 'Laser waagerecht'} · X ${f1(tilt.x, 2)}° · Y ${f1(tilt.y, 2)}°</div>` + moved;
+  }
+  function rMess(an) {
+    const p = S.p, pt = curPoint(), ses = KM.session(p, p.curSession);
+    if (!S.tiltBase && typeof tilt !== 'undefined' && tilt && live()) S.tiltBase = [tilt.x, tilt.y];
+    if (!pt) {
+      tabEl().innerHTML = `<div class="empty">Alle Punkte sind gemessen oder ausgeschlossen.<br>Übersprungene Punkte findest du unter „Werte“.</div><button class="btn solid wide" data-tab="ausw">Zur Auswertung</button>`; return;
+    }
+    const r = roomById(pt.room), rp = p.points.filter(x => x.room === r.id && x.status !== 'excl'), rd = rp.filter(x => x.status === 'done').length;
+    const nx = KM.nextOpen(Object.assign({}, p, {points: p.points.map(x => x.id === pt.id ? Object.assign({}, x, {status: 'done'}) : x)}), pt.id);
+    const b = KM.bbox(r.zones.map(z => z.poly)), pad = 500, vb = [b.x0 - pad, b.y0 - pad, b.x1 - b.x0 + pad * 2, b.y1 - b.y0 + pad * 2];
+    const m = p.meas[pt.id];
+    /* Position: Reihe/Platz und Abstände zu den Raumkanten */
+    const g = p.grid.g, row = rp.filter(x => Math.abs(x.y - pt.y) < g / 2).sort((a, c) => a.x - c.x), place = row.indexOf(pt) + 1;
+    const rowNo = [...new Set(rp.map(x => Math.round(x.y / (g / 2))))].sort((a, c) => a - c).indexOf(Math.round(pt.y / (g / 2))) + 1;
+    const dl = (pt.x - b.x0) / 1000, dt = (pt.y - b.y0) / 1000, dr = (b.x1 - pt.x) / 1000, db = (b.y1 - pt.y) / 1000;
+    let h = laserStrip();
+    if (!ses.verified) h += `<div class="kls warn">Session „${esc(ses.name)}“ ist noch nicht geprüft. Messwerte werden gespeichert, aber erst nach dem Kontrollpunkt ausgewertet. <button class="btn" data-k="verify">Kontrollpunkt</button></div>`;
+    h += `<div class="kmm">
+      <div class="kroom">${esc(r.name)}<span>${rd}/${rp.length}</span></div>
+      <div class="klabel">${esc(pt.label)}${pt.kind !== 'grid' ? `<small>${KIND[pt.kind]}</small>` : ''}</div>
+      <div class="kmini" id="kMini">${mapSVG({vb, room: r.id, cur: pt.id, next: nx && nx.room === r.id ? nx.id : null, noImg: false, noNames: true})}</div>
+      <div class="kpos">Reihe ${rowNo} · Platz ${place} von ${row.length} ${row.length > 1 && row[0].x < row[row.length - 1].x ? '(von links)' : ''}<br>${f1(dl, 2)} m von links · ${f1(dt, 2)} m von oben · ${f1(dr, 2)} m von rechts · ${f1(db, 2)} m von unten</div>
+      ${m ? `<div class="kold">Bisher ${m.raw} mm · ändern und speichern überschreibt (Verlauf bleibt)</div>` : ''}
+      <div class="kinw"><input id="mIn" class="kin" inputmode="numeric" pattern="[0-9]*" enterkeyhint="done" autocomplete="off" placeholder="––––"><span>mm</span></div>
+      <div id="mMsg" class="kmsg"></div>
+      <button class="btn solid wide big" data-k="save">Speichern &amp; weiter</button>
+      <div class="big-row"><button class="btn" data-k="skip">Überspringen</button><button class="btn" data-k="last">Letzten bearbeiten</button><button class="btn" data-k="undo">Rückgängig</button></div>
+      <div class="muted ks" style="text-align:center">${S.ret ? 'Korrektur · danach zurück zu ' + esc((ptById(S.ret) || {}).label || '') : nx ? 'Nächster: ' + esc(nx.label) + (nx.room !== r.id ? ' · ' + esc(roomById(nx.room).name) : '') : 'Letzter offener Punkt'}</div>
+    </div>`;
+    tabEl().innerHTML = h;
+    const inp = $('#mIn');
+    inp.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); saveCur(); } };
+    setTimeout(() => { try { inp.focus(); } catch (e) {} }, 60);
+    bindMap($('#kMini'), (q, t) => { const el = t && t.closest && t.closest('[data-pt]'); if (el && el.dataset.pt !== pt.id) goMeasure(el.dataset.pt, true); }, {fixed: true});
+  }
+  function saveCur(force) {
+    const p = S.p, pt = curPoint(); if (!pt) return;
+    const inp = $('#mIn'), msg = $('#mMsg');
+    const v = KM.parseInput(inp.value, p.plaus);
+    if (v.empty) { msg.textContent = 'Bitte einen Wert eingeben oder „Überspringen“.'; return; }
+    if (v.err) { msg.textContent = v.err; inp.select(); return; }
+    if (!force) {
+      const w = KM.neighborWarn(p, pt, v.v);
+      if (w) {
+        msg.innerHTML = `Weicht um ${w.diff > 0 ? '+' : ''}${w.diff} mm vom Umfeld ab (Ø ${w.avg} mm). <button class="btn" id="mForce">Trotzdem speichern</button>`;
+        $('#mForce').onclick = () => saveCur(true); return;
+      }
+      if (typeof tiltBad === 'function' && tiltBad()) { msg.innerHTML = 'Der Laser steht zu schief. <button class="btn" id="mForce">Trotzdem speichern</button>'; $('#mForce').onclick = () => saveCur(true); return; }
+    }
+    if (!commit(pt.id, v.v)) { msg.textContent = 'Speichern fehlgeschlagen – bitte erneut versuchen. Es wurde nichts übernommen.'; return; }
+    vib();
+    let next;
+    if (S.ret) { next = ptById(S.ret); S.ret = null; if (next && next.status === 'done') next = KM.nextOpen(p, next.id); }
+    else next = KM.nextOpen(p, pt.id);
+    p.pos.cur = next ? next.id : null; persist();
+    toast(pt.label + ': ' + v.v + ' mm');
+    render();
+  }
+  function lastEdit() {
+    const p = S.p; const h = [...p.hist].reverse().find(x => x.act === 'messen' || x.act === 'ändern');
+    if (!h) return toast('Noch nichts gemessen');
+    goMeasure(h.pt, true);
+  }
+  function doUndo() {
+    const p = S.p; const h = KM.undo(p); if (!h) return toast('Nichts zum Rückgängigmachen');
+    if (!persist()) { toast('Speichern fehlgeschlagen'); return; }
+    p.pos.cur = h.pt; persist(); toast('Rückgängig: ' + h.label + (h.old != null ? ' wieder ' + h.old + ' mm' : ' wieder offen')); render();
+  }
+
+  /* ---------- Werte ---------- */
+  function rWerte(an) {
+    const p = S.p;
+    let h = `<input class="inp" id="wQ" placeholder="Suchen: Nummer, z. B. FT-012" value="${esc(S.q)}">
+      <div class="chips row">${[['all', 'Alle'], ['open', 'Offen'], ['done', 'Gemessen'], ['skip', 'Übersprungen'], ['excl', 'Ausgeschlossen'], ['warn', 'Auffällig']].map(f => `<button class="chip ${S.fst === f[0] ? 'on' : ''}" data-fst="${f[0]}">${f[1]}</button>`).join('')}</div>
+      <div class="chips row">${[['all', 'Alle Räume']].concat(p.roomOrder.map(id => [id, roomById(id).code])).map(f => `<button class="chip ${S.froom === f[0] ? 'on' : ''}" data-froom="${f[0]}">${esc(f[1])}</button>`).join('')}</div>`;
+    const q = S.q.trim().toLowerCase();
+    const list = an.all.filter(i => (S.fst === 'all' || (S.fst === 'warn' ? (i.cut || i.tooThick) : i.pt.status === S.fst)) && (S.froom === 'all' || i.room.id === S.froom) && (!q || i.pt.label.toLowerCase().includes(q)));
+    h += `<div class="muted ks">${list.length} Punkte</div><div id="wList">` + list.slice(0, 400).map(i => {
+      const m = p.meas[i.pt.id];
+      return `<div class="rowx kw" data-pt="${i.pt.id}"><div class="l">${esc(i.pt.label)}<small>${esc(i.room.code)} · ${STL[i.pt.status]}${i.pt.kind !== 'grid' ? ' · ' + KIND[i.pt.kind] : ''}${m && i.d != null && i.d !== m.raw ? ' · norm. ' + i.d : ''}${i.layer != null ? ' · Schicht ' + f1(i.layer, 0) : ''}</small></div><span class="kv ${i.cut ? 'tagw' : ''}">${m ? m.raw : '–'}</span></div>`;
+    }).join('') + (list.length > 400 ? '<div class="empty">… nur die ersten 400 – Suche oder Filter nutzen</div>' : '') + '</div>';
+    h += sec('Verlauf', p.hist.length + '', [...p.hist].reverse().slice(0, 30).map(x => `<div class="rowx"><div class="l">${esc(x.label)} · ${esc(x.act)}<small>${x.old != null ? x.old : '–'} → ${x.new != null ? x.new : '–'}${x.newSt ? ' · ' + STL[x.newSt] : ''} · ${new Date(x.t).toLocaleString('de-DE', {day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'})}</small></div></div>`).join('') || '<div class="empty">Noch keine Änderungen</div>') +
+      (p.hist.length ? '<button class="btn wide" data-k="undo">Letzte Änderung rückgängig</button>' : '');
+    tabEl().innerHTML = h;
+    const wq = $('#wQ'); wq.oninput = () => { S.q = wq.value; const pos = wq.selectionStart; rWerte(KM.analyze(p)); const n = $('#wQ'); n.focus(); try { n.setSelectionRange(pos, pos); } catch (e) {} };
+  }
+
+  /* ---------- Auswertung ---------- */
+  function legend(hv, an) {
+    const [lo, hi] = heatRange(hv, an), steps = 5;
+    const ticks = [...Array(steps + 1).keys()].map(i => lo + (hi - lo) * i / steps);
+    return `<div class="kleg"><div class="kbar" style="background:linear-gradient(90deg,${VIR.join(',')})"></div><div class="kticks">${ticks.map(t => `<span>${Math.round(t)}</span>`).join('')}</div>
+      <div class="muted ks">${S.hm === 'height' ? 'mm über dem tiefsten Punkt · hell = höher' : 'Schichtdicke in mm · hell = dicker'}</div>
+      <div class="kkeys"><span><i style="background:#262626"></i>nicht gemessen</span>${S.hm === 'layer' ? '<span><i style="background:#e5674f"></i>Abtrag nötig</span><span><i style="border:2px solid #e8b04b"></i>über Max-Schicht</span>' : ''}${S.est ? '<span><i class="hz"></i>geschätzt</span>' : ''}</div></div>`;
+  }
+  function rAusw(an) {
+    const p = S.p;
+    let h = '';
+    if (an.locked.length) h += `<div class="kls warn">Gesperrt: Session ${an.locked.map(esc).join(', ')} ist ungeprüft. Ihre Messwerte fließen nicht ein, bis der Kontrollpunkt gemessen ist.</div>`;
+    if (!an.all.some(i => i.d != null)) { tabEl().innerHTML = h + '<div class="empty">Noch keine gültigen Messwerte.</div>'; return; }
+    h += `<div class="kstats">
+      <div><b>${an.diff}</b><small>mm Höhenunterschied</small></div>
+      <div><b>${Math.round(an.coverage * 100)} %</b><small>gemessen</small></div>
+      <div><b>${an.z != null ? Math.round(an.z) : '–'}</b><small>mm Zielabstand${an.zAuto ? '' : ' (manuell)'}</small></div>
+      <div><b>${an.rooms.filter(o => o.maxLayer != null).length ? f1(Math.max(...an.rooms.filter(o => o.maxLayer != null).map(o => o.maxLayer)), 0) : '–'}</b><small>mm max. Schicht</small></div></div>
+      <div class="rowx"><div class="l">▲ Höchster Bodenpunkt<small>${esc(an.highest.pt.label)} · ${esc(an.highest.room.name)}</small></div><span>${an.minD} mm</span></div>
+      <div class="rowx"><div class="l">▼ Tiefster Bodenpunkt<small>${esc(an.lowest.pt.label)} · ${esc(an.lowest.room.name)}</small></div><span>${an.maxD} mm</span></div>`;
+    const hv = heatValues(an);
+    h += sec('Heatmap', '', `<div class="chips"><button class="chip ${S.hm === 'height' ? 'on' : ''}" data-hm="height">Bodenhöhe</button><button class="chip ${S.hm === 'layer' ? 'on' : ''}" data-hm="layer">Schichtdicke</button><button class="chip ${S.est ? 'on' : ''}" data-k="est">Lücken schätzen</button></div>
+      <div class="kmapw heat" id="kHeat">${mapSVG({heat: true, an, hv, noImg: true})}</div><div id="kHtip" class="muted ks">Feld antippen für Details.</div>${legend(hv, an)}`);
+    h += sec('Je Raum', '', an.rooms.filter(o => o.n).map(o => `<div class="rowx"><div class="l">${esc(o.room.code)} · ${esc(o.room.name)}<small>${o.measured}/${o.n} gemessen${o.minD != null ? ' · ' + o.minD + '–' + o.maxD + ' mm (Δ ' + (o.maxD - o.minD) + ')' : ''}${o.meanLayer != null ? ' · Ø Schicht ' + f1(o.meanLayer, 1) + ' mm' : ''}${o.cutCount ? ' · <span class="tagw">' + o.cutCount + '× Abtrag</span>' : ''}${o.thickCount ? ' · <span class="tagw">' + o.thickCount + '× zu dick</span>' : ''}${o.room.level ? '' : ' · nicht nivelliert'}</small></div></div>`).join(''));
+    h += sec('Ziel & Schicht', '', `<div class="f2"><div><label>Mindestschicht (mm)</label><input class="inp" data-mat="minLayer" inputmode="decimal" value="${f1(p.mat.minLayer, 1)}"></div><div><label>Max. Schicht Produkt (mm)</label><input class="inp" data-mat="maxLayer" inputmode="decimal" value="${f1(p.mat.maxLayer, 1)}"></div></div>
+      <label class="muted" style="font-size:11.5px;display:block;margin-top:12px">Manueller Zielabstand zur Laserlinie (mm, leer = automatisch)</label><input class="inp" data-mat="manualZ" inputmode="numeric" value="${p.mat.manualZ != null ? p.mat.manualZ : ''}" placeholder="automatisch: ${an.minD != null ? an.minD - p.mat.minLayer : ''}">
+      <p class="muted ks">z = höchster Punkt − Mindestschicht. Mindest- und Maximalschicht hängen vom Produkt ab. Gefälle zu Abläufen, Treppen- und Türanschlüsse sowie Bewegungsfugen gesondert beachten. Räume mit Sollgefälle unter Plan → Räume aus der Nivellierung nehmen.</p>`);
+    h += sec('Laser-Sessions', p.sessions.length + '', p.sessions.map(s => { const n = Object.values(p.meas).filter(m => m.ses === s.id).length; return `<div class="rowx"><div class="l">${esc(s.name)}${s.id === p.curSession ? ' · aktiv' : ''}<small>${s.ref ? 'Referenz' : 'Offset ' + (s.verified ? (s.offset > 0 ? '+' : '') + s.offset + ' mm' : 'ungeprüft')}${s.ctrl ? ' · Kontrolle ' + esc((ptById(s.ctrl.pt) || {}).label || '') + ': ' + s.ctrl.ref + ' → ' + s.ctrl.ses : ''} · ${n} Werte</small></div>${s.id !== p.curSession ? `<button class="btn" data-ses="${s.id}">Aktiv</button>` : ''}${!s.verified ? `<button class="btn solid" data-k="verify">Prüfen</button>` : ''}</div>`; }).join('') +
+      '<button class="btn wide" data-k="newSes">Laser umgestellt – neue Session</button><p class="muted ks">Musste die Laserhöhe geändert werden, misst du einen unveränderten Kontrollpunkt neu. Offset = alter Wert − neuer Wert. Rohwerte bleiben unverändert gespeichert.</p>');
+    tabEl().innerHTML = h;
+    bindMap($('#kHeat'), (q, t) => {
+      const el = t && t.closest && t.closest('[data-hp]'); if (!el) return;
+      const x = hv.find(v => v.i.pt.id === el.dataset.hp); if (!x) return;
+      $('#kHtip').innerHTML = `<b style="color:var(--tx);font-weight:500">${esc(x.i.pt.label)}</b> · ${esc(x.i.room.name)} · ${x.d != null ? (x.est ? '≈ ' + Math.round(x.d) + ' mm geschätzt' : x.d + ' mm') : 'nicht gemessen'}${x.v != null ? ' · ' + (S.hm === 'height' ? Math.round(x.v) + ' mm über tiefstem' : 'Schicht ' + f1(x.v, 0) + ' mm' + (x.cut ? ' (Abtrag)' : '')) : ''} <button class="btn" data-k="openPt" data-id="${x.i.pt.id}">Öffnen</button>`;
+    });
+  }
+  function verifySheet() {
+    const p = S.p, s = KM.session(p, p.curSession);
+    const cands = p.points.filter(pt => { const m = p.meas[pt.id]; if (!m) return false; const ms = KM.session(p, m.ses); return ms && ms.verified && m.ses !== s.id; })
+      .sort((a, b) => (b.kind === 'kontroll') - (a.kind === 'kontroll'));
+    if (!cands.length) return toast('Es gibt noch keinen geprüften Messpunkt als Kontrolle');
+    openSheet('Kontrollpunkt für „' + s.name + '“', `<p>Miss einen Punkt neu, dessen Boden sich nicht verändert hat – am besten einen markierten Kontrollpunkt. LaserWerk berechnet daraus den Offset.</p>
+      <div class="chips" id="vC">${cands.slice(0, 40).map((pt, i) => `<button class="chip ${i ? '' : 'on'}" data-v="${pt.id}">${esc(pt.label)}${pt.kind === 'kontroll' ? ' ★' : ''} · ${KM.norm(p, pt.id)}</button>`).join('')}</div>
+      <input class="inp kin2" id="vIn" inputmode="numeric" placeholder="neuer Wert am Kontrollpunkt (mm)"><div id="vMsg" class="kmsg"></div><button class="btn solid wide" id="vGo">Offset berechnen</button>`);
+    let sel = cands[0].id;
+    $('#vC').onclick = e => { const b = e.target.closest('[data-v]'); if (!b) return; sel = b.dataset.v; $$('#vC .chip').forEach(c => c.classList.toggle('on', c === b)); };
+    $('#vGo').onclick = () => {
+      const v = KM.parseInput($('#vIn').value, p.plaus); if (v.err || v.empty) return $('#vMsg').textContent = v.err || 'Bitte Wert eingeben';
+      const off = KM.verifySession(p, s.id, sel, v.v); if (off == null) return $('#vMsg').textContent = 'Kontrollpunkt ungültig';
+      if (!persist()) return $('#vMsg').textContent = 'Speichern fehlgeschlagen';
+      $('#sheet').hidden = true; toast('Session geprüft · Offset ' + (off > 0 ? '+' : '') + off + ' mm'); render();
+    };
+  }
+
+  /* ---------- Material ---------- */
+  function rMat(an) {
+    const p = S.p, mt = p.mat;
+    const fld = (k, l, u) => `<div><label>${l}${u ? ' (' + u + ')' : ''}</label><input class="inp" data-mat="${k}" inputmode="decimal" value="${mt[k] != null ? f1(mt[k], k === 'price' || k === 'cons' ? 2 : 1).replace(/,0+$/, '') : ''}"></div>`;
+    let h = an.final ? '' : `<div class="kls warn">Vorläufige Schätzung: ${Math.round(an.coverage * 100)} % gemessen${an.locked.length ? ', Session ungeprüft' : ''}. Keine verbindliche Bestellmenge ohne vollständige Vermessung.</div>`;
+    h += sec('Produkt', '', `<input class="inp" data-mat="product" placeholder="Produktname (optional)" value="${esc(mt.product || '')}"><div class="f2">${fld('cons', 'Verbrauch', 'kg/m²/mm')}${fld('bag', 'Sackgewicht', 'kg')}${fld('price', 'Preis je Sack', '€')}${fld('reserve', 'Reserve', '%')}${fld('minLayer', 'Mindestschicht', 'mm')}${fld('maxLayer', 'Max. Schicht', 'mm')}</div>`);
+    h += sec('Je Raum', '', an.rooms.map(o => `<div class="rowx"><div class="l">${esc(o.room.code)} · ${esc(o.room.name)}<small>${m2(o.area)} · ${Math.round(o.coverage * 100)} % gemessen${o.meanLayer != null ? ' · Ø ' + f1(o.meanLayer, 1) + ' mm' : ''}${o.room.finish ? ' · Aufbau ' + o.room.finish + ' mm' : ''}${o.room.level ? '' : ' · ausgenommen'}</small></div><span>${o.kg != null ? f1(o.kg, 0) + ' kg' : '–'}</span><button class="btn" data-room="${o.room.id}">Ändern</button></div>`).join(''));
+    h += `<div class="kstats"><div><b>${f1(an.kg, 0)}</b><small>kg Masse</small></div><div><b>${f1(an.kgRes, 0)}</b><small>kg mit ${f1(mt.reserve, 0)} % Reserve</small></div><div><b>${an.bags}</b><small>Säcke à ${f1(mt.bag, 0)} kg</small></div><div><b>${mt.price ? f1(an.cost, 2) + ' €' : '–'}</b><small>Kosten</small></div></div>
+      <p class="muted ks">Masse = Ø Schichtdicke (nur positive Werte) × Fläche × Verbrauch. Stellen mit Abtrag werden nicht gegengerechnet. Säcke = aufgerundet (kg × (1 + Reserve) ÷ Sackgewicht).</p>`;
+    tabEl().innerHTML = h;
+  }
+  function roomSheet(id) {
+    const r = roomById(id);
+    openSheet(r.code + ' · ' + r.name, `<label class="muted" style="font-size:11.5px">Name</label><input class="inp" id="rmN" value="${esc(r.name)}">
+      <div class="f2"><div><label>Fläche (m²)</label><input class="inp" id="rmA" inputmode="decimal" value="${f1(r.area, 2)}"></div><div><label>Bodenaufbau später (mm)</label><input class="inp" id="rmF" inputmode="numeric" value="${r.finish || 0}"></div></div>
+      <p class="muted ks">Fläche aus dem Plan: ${m2(KM.zoneArea(r))} gezeichnet. Mit dem Bodenaufbau (z. B. Fliese 12 mm statt Vinyl 4 mm) gleicht LaserWerk auf gleiche Fertigfußbodenhöhe aus.</p>
+      <label class="set"><div class="l">In die Nivellierung einbeziehen<small>Aus bei Räumen mit Sollgefälle</small></div><span class="sw"><input type="checkbox" id="rmL" ${r.level ? 'checked' : ''}><span></span></span></label>
+      <button class="btn solid wide" id="rmGo">Speichern</button>`);
+    $('#rmGo').onclick = () => { r.name = $('#rmN').value.trim() || r.name; const a = num($('#rmA').value); if (a != null && a > 0) r.area = a; r.finish = Math.max(0, Math.round(num($('#rmF').value) || 0)); r.level = $('#rmL').checked; if (!persist()) toast('Speichern fehlgeschlagen'); $('#sheet').hidden = true; render(); };
+  }
+
+  /* ---------- Export ---------- */
+  function heatSVGExport(mode) {
+    const p = S.p, an = KM.analyze(p), keep = [S.hm, S.est]; S.hm = mode; S.est = false;
+    const hv = heatValues(an), [lo, hi] = heatRange(hv, an), fb = fullBox(p);
+    fb[1] -= 250; fb[3] += 250; const W = 1800, scale = W / fb[2], H = Math.round(fb[3] * scale) + 330;
+    let inner = mapSVG({heat: true, an, hv, noImg: true, vb: fb}).replace(/^<svg[^>]*>/, '').replace(/<\/svg>$/, '');
+    const css = '.kz{fill:none;stroke:none}.kzo{fill:none;stroke:#fff;stroke-width:40}.kex{fill:url(#hatch);stroke:#aaa;stroke-width:20}.kwall{stroke:#e5674f;stroke-width:90}.kn{fill:#fff;font:600 230px sans-serif;text-anchor:middle}.mk circle{fill:none;stroke:#fff;stroke-width:45}.mk text{fill:#fff;font:500 190px sans-serif;text-anchor:middle}.hc{stroke:#000;stroke-width:8}';
+    S.hm = keep[0]; S.est = keep[1];
+    const steps = 5, ticks = [...Array(steps + 1).keys()].map(i => lo + (hi - lo) * i / steps);
+    const lg = `<g transform="translate(60,${H - 200})"><text x="0" y="-20" fill="#fff" font-family="sans-serif" font-size="30">${mode === 'height' ? 'Bodenhöhe: mm über dem tiefsten Punkt (hell = höher)' : 'Schichtdicke in mm (rot = Abtrag nötig, gelber Rahmen = über Max-Schicht)'}</text>
+      <defs><linearGradient id="lg">${VIR.map((c, i) => `<stop offset="${i / (VIR.length - 1)}" stop-color="${c}"/>`).join('')}</linearGradient></defs><rect width="900" height="36" y="10" fill="url(#lg)"/>
+      ${ticks.map((t, i) => `<text x="${i * 900 / steps}" y="84" fill="#ccc" font-family="sans-serif" font-size="26" text-anchor="middle">${Math.round(t)}</text>`).join('')}
+      <rect x="1000" y="10" width="36" height="36" fill="#262626" stroke="#555"/><text x="1050" y="38" fill="#ccc" font-family="sans-serif" font-size="26">nicht gemessen</text>
+      <text x="0" y="140" fill="#888" font-family="sans-serif" font-size="24">${esc(p.name)} · ${new Date().toLocaleDateString('de-DE')} · Raster ${p.grid.g / 10} cm · ${Math.round(an.coverage * 100)} % gemessen · Δ ${an.diff} mm · LaserWerk ${VER}</text></g>`;
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><rect width="${W}" height="${H}" fill="#000"/><style>${css}</style>
+      <text x="60" y="60" fill="#fff" font-family="sans-serif" font-size="40" font-weight="300">${mode === 'height' ? 'Heatmap Bodenhöhe' : 'Heatmap Schichtdicke'} – ${esc(p.name)}</text>
+      <svg x="0" y="80" width="${W}" height="${H - 330}" viewBox="${fb.join(' ')}">${inner}</svg>${lg}</svg>`;
+  }
+  function svgToPng(svg) {
+    return new Promise((res, rej) => {
+      const img = new Image();
+      img.onload = () => { try { const c = document.createElement('canvas'); c.width = img.width; c.height = img.height; c.getContext('2d').drawImage(img, 0, 0); res(c.toDataURL('image/png').split(',')[1]); } catch (e) { rej(e); } };
+      img.onerror = rej;
+      img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+    });
+  }
+  function report() {
+    const p = S.p, an = KM.analyze(p), d = new Date();
+    const L = [`# Bodenvermessung – ${p.name}${p.demo ? ' (DEMO, keine echten Werte)' : ''}`, '', `Erstellt mit LaserWerk ${VER} am ${d.toLocaleString('de-DE')}.`, '',
+      '## Methode', '- Messwert d = Abstand vom Boden bis zur horizontalen Laserlinie in mm. **Kleinerer Wert = höherer Boden.**',
+      '- Koordinaten x/y in mm, Ursprung oben links am Gebäude, x nach rechts, y nach unten.',
+      `- Raster ${p.grid.g / 10} cm, Ursprung (${p.grid.ox}, ${p.grid.oy}) mm. Laserreferenz: ${p.ref.desc || '–'} (ca. ${p.ref.heightMm} mm).`,
+      '- Normalisiert: d_norm = d_roh + Offset der Laser-Session (Offset = Kontrollpunkt Referenz − Kontrollpunkt Session).',
+      `- Zielabstand z = ${an.zAuto ? 'höchster Punkt − Mindestschicht' : 'manuell festgelegt'}; Schicht je Punkt = d_norm − Bodenaufbau des Raums − z.`, '',
+      '## Ergebnis', `- Abdeckung: ${Math.round(an.coverage * 100)} %${an.final ? '' : ' – **vorläufig**'}${an.locked.length ? ' – gesperrte Session: ' + an.locked.join(', ') : ''}`];
+    if (an.highest) L.push(`- Höchster Bodenpunkt: ${an.highest.pt.label} (${an.highest.room.name}) d = ${an.minD} mm`, `- Tiefster Bodenpunkt: ${an.lowest.pt.label} (${an.lowest.room.name}) d = ${an.maxD} mm`, `- Höhenunterschied: ${an.diff} mm`);
+    L.push(`- Zielabstand z: ${an.z != null ? Math.round(an.z) + ' mm' : '–'} · Mindestschicht ${p.mat.minLayer} mm · max. Schicht Produkt ${p.mat.maxLayer} mm`, '',
+      '## Je Raum', '| Raum | Fläche m² | gemessen | min–max d (mm) | Ø Schicht mm | max Schicht mm | Abtrag-Punkte | Masse kg |', '|---|---:|---:|---:|---:|---:|---:|---:|');
+    an.rooms.forEach(o => L.push(`| ${o.room.code} ${o.room.name}${o.room.level ? '' : ' (ausgenommen)'} | ${f1(o.area, 2)} | ${o.measured}/${o.n} | ${o.minD != null ? o.minD + '–' + o.maxD : '–'} | ${o.meanLayer != null ? f1(o.meanLayer, 1) : '–'} | ${o.maxLayer != null ? f1(o.maxLayer, 0) : '–'} | ${o.cutCount || 0} | ${o.kg != null ? f1(o.kg, 0) : '–'} |`));
+    L.push('', '## Material', `- Produkt: ${p.mat.product || '–'} · Verbrauch ${f1(p.mat.cons, 2)} kg/m²/mm · Sack ${p.mat.bag} kg · Reserve ${p.mat.reserve} %`,
+      `- Masse ${f1(an.kg, 0)} kg, mit Reserve ${f1(an.kgRes, 0)} kg → ${an.bags} Säcke${p.mat.price ? ', ca. ' + f1(an.cost, 2) + ' €' : ''}${an.final ? '' : ' (vorläufig)'}`, '',
+      '## Laser-Sessions'); p.sessions.forEach(s => L.push(`- ${s.name}: ${s.ref ? 'Referenz' : s.verified ? 'Offset ' + s.offset + ' mm' : 'ungeprüft'}`));
+    L.push('', '## Räume (Polygone in mm)'); p.rooms.forEach(r => L.push(`- ${r.code}: ` + r.zones.map(z => z.n + ' ' + JSON.stringify(z.poly)).join(' · ') + ((r.excl || []).length ? ' · Ausschlüsse ' + JSON.stringify(r.excl.map(e => e.poly)) : '')));
+    L.push('', '## Hinweise für die Auswertung', '- Ungemessene Punkte nicht als 0 behandeln. Interpolation nur innerhalb eines Raums, nicht durch Wände.',
+      '- Heatmap bitte über x_mm/y_mm zeichnen; Spalte normalisiert_mm ist der vergleichbare Wert.', '', '## Messwerte (CSV, Trenner ;)', '```csv', KM.toCSV(p, an), '```');
+    return L.join('\n');
+  }
+  const stamp = () => new Date().toISOString().slice(0, 10);
+  const slug = () => S.p.name.replace(/[^A-Za-z0-9äöüÄÖÜß]+/g, '-').replace(/[äöüÄÖÜß]/g, c => ({ä: 'ae', ö: 'oe', ü: 'ue', Ä: 'Ae', Ö: 'Oe', Ü: 'Ue', ß: 'ss'}[c])).replace(/^-|-$/g, '') || 'Messung';
+  function rExp(an) {
+    let h = sec('An ChatGPT oder Claude übergeben', '', `<p class="muted ks">Teilt den Bericht (Methode, Ergebnis, Räume, alle Messwerte), beide Heatmaps als Bild und die CSV in einem Rutsch – z. B. direkt in den Chat.</p><button class="btn solid wide big" data-k="ai">Alles teilen</button><button class="btn wide" data-k="repText">Nur Bericht als Text teilen</button>`);
+    h += sec('Einzeln', '', `<div class="rowx"><div class="l">Heatmap Bodenhöhe<small>PNG</small></div><button class="btn" data-x="png-height:share">Teilen</button><button class="btn" data-x="png-height:save">Speichern</button></div>
+      <div class="rowx"><div class="l">Heatmap Schichtdicke<small>PNG</small></div><button class="btn" data-x="png-layer:share">Teilen</button><button class="btn" data-x="png-layer:save">Speichern</button></div>
+      <div class="rowx"><div class="l">Messwerte<small>CSV mit stabilen IDs, mm</small></div><button class="btn" data-x="csv:share">Teilen</button><button class="btn" data-x="csv:save">Speichern</button></div>
+      <div class="rowx"><div class="l">Bericht<small>Markdown</small></div><button class="btn" data-x="md:share">Teilen</button><button class="btn" data-x="md:save">Speichern</button></div>
+      <div class="rowx"><div class="l">Sicherung<small>JSON mit Geometrie, Raster, Sessions, Messungen, Verlauf</small></div><button class="btn" data-x="json:share">Teilen</button><button class="btn" data-x="json:save">Speichern</button></div>`);
+    h += sec('Importieren', '', `<div class="rowx"><div class="l">Sicherung laden<small>JSON · mit Vorschau, nichts wird still überschrieben</small></div><button class="btn" data-k="impJson">Öffnen</button></div>
+      <div class="rowx"><div class="l">Korrekturen aus CSV<small>Rohwerte über ID/Nummer · mit Vorschau</small></div><button class="btn" data-k="impCsv">Öffnen</button></div>`);
+    tabEl().innerHTML = h;
+  }
+  async function makeFile(kind) {
+    const p = S.p, base = 'laserwerk-' + slug() + '-' + stamp();
+    if (kind === 'csv') return {name: base + '.csv', mime: 'text/csv', data: '﻿' + KM.toCSV(p), b64: false};
+    if (kind === 'md') return {name: base + '-bericht.md', mime: 'text/markdown', data: report(), b64: false};
+    if (kind === 'json') return {name: base + '.json', mime: 'application/json', data: JSON.stringify(p, null, 1), b64: false};
+    const mode = kind.split('-')[1];
+    return {name: base + '-heatmap-' + (mode === 'height' ? 'hoehe' : 'schicht') + '.png', mime: 'image/png', data: await svgToPng(heatSVGExport(mode)), b64: true};
+  }
+  async function exportX(spec) {
+    const [kind, how] = spec.split(':');
+    try {
+      const f = await makeFile(kind);
+      if (!N) { toast(f.name + ' erstellt (nur auf dem Handy teil-/speicherbar)'); return; }
+      if (how === 'share') { if (!N.shareFiles(f.name, JSON.stringify([f]))) toast('Teilen fehlgeschlagen'); }
+      else N.saveDoc(f.name, f.mime, f.data, f.b64);
+    } catch (e) { toast('Export fehlgeschlagen'); }
+  }
+  async function shareAll() {
+    try {
+      const fs = [await makeFile('md'), await makeFile('png-height'), await makeFile('png-layer'), await makeFile('csv')];
+      if (!N) return toast(fs.length + ' Dateien erstellt (nur auf dem Handy teilbar)');
+      if (!N.shareFiles('Bodenvermessung ' + S.p.name, JSON.stringify(fs))) toast('Teilen fehlgeschlagen');
+    } catch (e) { toast('Export fehlgeschlagen'); }
+  }
+  window.onDocSaved = ok => toast(ok ? 'Gespeichert' : 'Nicht gespeichert');
+  let openKind = null;
+  window.onDocOpened = (name, text, err) => {
+    if (text == null) { if (err) toast('Öffnen fehlgeschlagen: ' + err); return; }
+    if (openKind === 'csv' || /\.csv$/i.test(name)) return csvPreview(text);
+    let o; try { o = JSON.parse(text); } catch (e) { return toast('Keine gültige JSON-Datei'); }
+    const errs = KM.validateBackup(o);
+    if (errs.length) return openSheet('Import nicht möglich', '<p>' + errs.map(esc).join('<br>') + '</p>');
+    KM.migrate(o);
+    const exists = S.list.find(x => x.id === o.id) || (S.p && S.p.id === o.id);
+    openSheet('Sicherung importieren', `<div class="rowx"><div class="l">${esc(o.name)}${o.demo ? ' · DEMO' : ''}<small>Version ${o.v} · ${o.rooms.length} Räume · ${o.points.length} Punkte · ${Object.keys(o.meas).length} Messungen · ${o.sessions.length} Sessions · ${o.hist.length} Änderungen · Stand ${new Date(o.updated).toLocaleString('de-DE')}</small></div></div>
+      ${exists ? '<p class="tagw">Ein Projekt mit dieser ID ist schon vorhanden.</p>' : ''}
+      <div class="big-row">${exists ? '<button class="btn" id="imRep">Vorhandenes ersetzen</button>' : ''}<button class="btn solid" id="imNew">${exists ? 'Als Kopie anlegen' : 'Importieren'}</button></div>`);
+    const fin = rep => { if (!rep && exists) { o.id = KM.uid(); o.name += ' (Kopie)'; } S.p = o; if (!persist()) return toast('Speichern fehlgeschlagen'); LS.set('kmCur', o.id); loadList(); $('#sheet').hidden = true; toast('Importiert'); render(); };
+    $('#imNew').onclick = () => fin(false); if ($('#imRep')) $('#imRep').onclick = () => { if (confirm('Vorhandenes Projekt wirklich ersetzen?')) fin(true); };
+  };
+  function csvPreview(text) {
+    const p = S.p, pl = KM.csvPlan(p, KM.parseCSV(text.replace(/^﻿/, '')));
+    openSheet('CSV-Korrekturen', `<p>${pl.plan.length} Änderungen${pl.errors.length ? ', ' + pl.errors.length + ' Fehler' : ''}.</p>
+      <div class="con">${pl.plan.slice(0, 200).map(c => `<div>${esc(c.pt.label)}: ${c.old != null ? c.old : '–'} → <b>${c.nu}</b></div>`).join('') || '<div>Keine Änderungen</div>'}${pl.errors.map(e => `<div class="tagw">${esc(e)}</div>`).join('')}</div>
+      ${pl.plan.length ? '<button class="btn solid wide" id="csvGo">Übernehmen</button>' : ''}`);
+    if ($('#csvGo')) $('#csvGo').onclick = () => { pl.plan.forEach(c => KM.setMeasurement(p, c.pt.id, c.nu, 'csv')); if (!persist()) toast('Speichern fehlgeschlagen'); $('#sheet').hidden = true; toast(pl.plan.length + ' Werte übernommen'); render(); };
+  }
+
+  /* ---------- Projekte ---------- */
+  function projSheet() {
+    loadList();
+    openSheet('Projekte', S.list.map(x => `<div class="rowx"><div class="l">${esc(x.name)}${x.demo ? ' · DEMO' : ''}<small>${x.m}/${x.n} gemessen · ${new Date(x.updated).toLocaleString('de-DE', {day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit'})}</small></div>${S.p && x.id === S.p.id ? '<span class="tagok" style="font-size:13px">offen</span>' : `<button class="btn" data-po="${x.id}">Öffnen</button>`}</div>`).join('') +
+      `<div class="acts" style="margin-top:14px"><button class="chip" data-pa="new">+ Neues Kellerprojekt</button><button class="chip" data-pa="demo">+ Demoprojekt</button><button class="chip" data-pa="ren">Umbenennen</button><button class="chip" data-pa="del">Löschen</button><button class="chip" data-pa="aw">Bildschirm wach: ${S.p.settings.keepAwake ? 'an' : 'aus'}</button><button class="chip" data-pa="vib">Vibration: ${S.p.settings.vibrate ? 'an' : 'aus'}</button></div>`);
+    $('#sheetBody').onclick = e => {
+      const o = e.target.closest('[data-po]'); if (o) { open(o.dataset.po); $('#sheet').hidden = true; S.tab = 'plan'; return render(); }
+      const a = e.target.closest('[data-pa]'); if (!a) return;
+      const k = a.dataset.pa;
+      if (k === 'new' || k === 'demo') { createProject(k === 'demo'); $('#sheet').hidden = true; S.tab = 'plan'; return render(); }
+      if (k === 'ren') { const n = prompt('Projektname', S.p.name); if (n && n.trim()) { S.p.name = n.trim(); persist(); } $('#sheet').hidden = true; return render(); }
+      if (k === 'del') { const n = prompt('Zum Löschen den Projektnamen eintippen: ' + S.p.name); if (n !== S.p.name) return toast('Nicht gelöscht'); if (N) N.fsDelete(fname(S.p.id)); else localStorage.removeItem('km_' + S.p.id); S.p = null; LS.set('kmCur', null); $('#sheet').hidden = true; return render(); }
+      if (k === 'aw') S.p.settings.keepAwake = !S.p.settings.keepAwake;
+      if (k === 'vib') S.p.settings.vibrate = !S.p.settings.vibrate;
+      persist(); projSheet();
+    };
+  }
+
+  /* ================= Ereignisse ================= */
+  function onClick(e) {
+    const t = e.target, p = S.p;
+    const tb = t.closest('[data-tab]'); if (tb) { S.tab = tb.dataset.tab; S.mode = S.tab === 'plan' ? S.mode : 'view'; return render(); }
+    const md = t.closest('[data-mode]'); if (md) { S.mode = md.dataset.mode; S.excA = null; S.moveId = null; return render(); }
+    const gr = t.closest('[data-grid]'); if (gr) { p.grid.g = +gr.dataset.grid; p.confirm.grid = false; persist(); return render(); }
+    const up = t.closest('[data-up]'); if (up) { const i = +up.dataset.up; if (i > 0) { const o = p.roomOrder; [o[i - 1], o[i]] = [o[i], o[i - 1]]; KM.orderPoints(p); persist(); } return render(); }
+    const rm = t.closest('[data-room]'); if (rm) return roomSheet(rm.dataset.room);
+    const fs = t.closest('[data-fst]'); if (fs) { S.fst = fs.dataset.fst; return render(); }
+    const fr = t.closest('[data-froom]'); if (fr) { S.froom = fr.dataset.froom; return render(); }
+    const kw = t.closest('.kw[data-pt]'); if (kw) return pointSheet(kw.dataset.pt);
+    const hm = t.closest('[data-hm]'); if (hm) { S.hm = hm.dataset.hm; return render(); }
+    const se = t.closest('[data-ses]'); if (se) { p.curSession = se.dataset.ses; persist(); return render(); }
+    const x = t.closest('[data-x]'); if (x) return exportX(x.dataset.x);
+    const k = t.closest('[data-k]'); if (!k) return;
+    switch (k.dataset.k) {
+      case 'newKeller': createProject(false); return render();
+      case 'newDemo': createProject(true); return render();
+      case 'proj': return projSheet();
+      case 'fit': S.vb = null; return render();
+      case 'img': p.calib.img = p.calib.img === 'original' ? 'bestaetigt' : 'original'; persist(); return render();
+      case 'calib': {
+        const mx = num($('#cX').value), my = num($('#cY').value);
+        if (!(mx > 1 && my > 1)) return toast('Bitte beide Maße in Metern eingeben');
+        if (Object.keys(p.meas).length && !confirm('Es gibt schon Messwerte. Kalibrierung trotzdem ändern? Punkte werden mitverschoben, Werte bleiben.')) return;
+        KM.recalibrate(p, Math.round(mx * 1000), Math.round(my * 1000)); p.confirm.calib = true; S.vb = null; persist(); toast('Kalibrierung übernommen'); return render();
+      }
+      case 'bounds': p.confirm.bounds = true; persist(); return render();
+      case 'grid': {
+        const ox = parseInt($('#gOx').value, 10), oy = parseInt($('#gOy').value, 10); if (isFinite(ox)) p.grid.ox = ox; if (isFinite(oy)) p.grid.oy = oy;
+        const r = KM.generateGrid(p); p.confirm.grid = true;
+        if (!persist()) return toast('Speichern fehlgeschlagen');
+        toast(r.added + ' neue Punkte' + (r.kept ? ' · ' + r.kept + ' behalten' : '') + (r.removed ? ' · ' + r.removed + ' offene ersetzt' : '')); return render();
+      }
+      case 'ref': { p.ref.desc = $('#rDesc').value.trim(); const hh = parseInt($('#rH').value, 10); if (hh > 0) p.ref.heightMm = hh; const pl = $('#rPl').value.split(/[^0-9]+/).map(Number).filter(n => n > 0); if (pl.length === 2 && pl[0] < pl[1]) { p.plaus.min = pl[0]; p.plaus.max = pl[1]; } p.confirm.ref = true; persist(); toast('Referenz gespeichert'); return render(); }
+      case 'start': S.tab = 'mess'; return render();
+      case 'save': return saveCur();
+      case 'skip': { const pt = curPoint(); if (!pt) return; KM.setStatus(p, pt.id, 'skip'); const nx = S.ret ? ptById(S.ret) : KM.nextOpen(p, pt.id); S.ret = null; p.pos.cur = nx ? nx.id : null; if (!persist()) toast('Speichern fehlgeschlagen'); toast(pt.label + ' übersprungen'); return render(); }
+      case 'last': return lastEdit();
+      case 'undo': return doUndo();
+      case 'tiltOk': S.tiltBase = tilt ? [tilt.x, tilt.y] : null; return render();
+      case 'verify': return verifySheet();
+      case 'newSes': { const n = prompt('Name der neuen Session', 'Laser ' + (p.sessions.length + 1)); if (!n) return; KM.newSession(p, n); persist(); S.tiltBase = null; verifySheet(); return render(); }
+      case 'est': S.est = !S.est; return render();
+      case 'openPt': return pointSheet(k.dataset.id);
+      case 'ai': return shareAll();
+      case 'repText': return N ? N.share('Bodenvermessung ' + p.name, report()) : toast('Teilen geht nur auf dem Handy');
+      case 'impJson': openKind = 'json'; return N ? N.openDoc('application/json') : toast('Nur auf dem Handy');
+      case 'impCsv': openKind = 'csv'; return N ? N.openDoc('*/*') : toast('Nur auf dem Handy');
+    }
+  }
+  function onChange(e) {
+    const t = e.target, k = t.dataset && t.dataset.mat; if (!k || !S.p) return;
+    if (k === 'product') S.p.mat.product = t.value.trim();
+    else if (k === 'manualZ') { const v = t.value.trim(); S.p.mat.manualZ = v === '' ? null : parseInt(v, 10); }
+    else { const v = num(t.value); if (v != null && v >= 0) S.p.mat[k] = v; }
+    if (!persist()) toast('Speichern fehlgeschlagen'); render();
+  }
+  function init() {
+    const root = $('#messBody'); if (!root) return;
+    root.addEventListener('click', onClick);
+    root.addEventListener('change', onChange);
+  }
+  /* Laser-Meldungen live in den Messmodus durchreichen */
+  let lt = 0;
+  function onLaser() { if (typeof view === 'undefined' || view !== 'mess' || S.tab !== 'mess') return; if (Date.now() - lt < 700) return; lt = Date.now(); const el = $('#kTab .kls'); if (el && document.activeElement && document.activeElement.id === 'mIn') { const box = document.createElement('div'); box.innerHTML = laserStrip(); const first = box.firstElementChild; if (first) el.replaceWith(first); } }
+  return {init, render, onLaser, report, makeFile, state: S};
+})();

@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<title>LaserWerk</title>
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="laser.css">
+<link rel="stylesheet" href="mess.css">
+</head>
+<body>
+<!-- Start: Ring zeichnet sich, Laserkreuz zieht durch, Punkt leuchtet auf -->
+<div id="splash">
+  <svg class="splash-logo lw" viewBox="0 0 120 120" aria-hidden="true">
+    <circle class="r" pathLength="100" cx="60" cy="60" r="34"/>
+    <path class="x" pathLength="100" d="M10 60H110"/>
+    <path class="x x2" pathLength="100" d="M60 10V110"/>
+    <circle class="d" cx="60" cy="60" r="4.2"/>
+  </svg>
+  <div class="splash-name">LaserWerk<sup class="vlabel"></sup></div>
+</div>
+
+<header id="top">
+  <div class="brand">LaserWerk<sup class="vlabel"></sup></div>
+  <button class="ring-btn" id="connBtn" aria-label="Verbinden"><svg viewBox="0 0 24 24"><path d="M7 7l10 10-5 5V2l5 5L7 17"/></svg></button>
+</header>
+
+<main>
+  <!-- ===== LASER ===== -->
+  <section id="v-laser" class="view active">
+    <div class="hero">
+      <svg id="lino" viewBox="0 0 120 120" aria-label="Lino">
+        <path class="beam bh" d="M-30 60H150"/><path class="beam bv" d="M60 -30V150"/>
+        <g class="body">
+          <circle class="ring" cx="60" cy="60" r="34"/>
+          <circle class="dot" cx="60" cy="26" r="4.6"/>
+          <ellipse class="eye" cx="48" cy="56" rx="3.6" ry="4.6"/><ellipse class="eye" cx="72" cy="56" rx="3.6" ry="4.6"/>
+          <path class="happy" d="M43 58q5-7 10 0M67 58q5-7 10 0"/>
+          <path class="lid" d="M43 57h10M67 57h10"/>
+          <path class="mouth" id="mouth" d="M52 72q8 5 16 0"/>
+          <text class="zz" x="92" y="22">z</text>
+        </g>
+      </svg>
+      <div><div class="say-t" id="sayT">—</div><div class="say-s" id="sayS"></div></div>
+    </div>
+    <div id="bubble"></div>
+    <div id="laserBody"></div>
+  </section>
+
+  <!-- ===== WERKZEUGE ===== -->
+  <section id="v-tools" class="view">
+    <div class="page-t">Werkzeuge</div>
+    <div class="chips row" id="toolTabs">
+      <button class="chip on" data-t="level">Wasserwaage</button>
+      <button class="chip" data-t="slope">Gefälle</button>
+      <button class="chip" data-t="grid">Abstände</button>
+      <button class="chip" data-t="notes">Notizen</button>
+    </div>
+    <div id="toolBody"></div>
+  </section>
+
+  <!-- ===== MESSEN ===== -->
+  <section id="v-mess" class="view">
+    <div id="messBody"></div>
+  </section>
+
+  <!-- ===== LERNEN ===== -->
+  <section id="v-learn" class="view">
+    <div class="page-t">Lernen</div>
+    <div id="learnBody"></div>
+  </section>
+
+  <!-- ===== EINSTELLUNGEN ===== -->
+  <section id="v-set" class="view">
+    <div class="page-t">Einstellungen</div>
+    <div id="settings"></div>
+  </section>
+</main>
+
+<div id="sheet" class="sheet" hidden><div class="sheet-in"><div class="sheet-h"><b id="sheetTitle"></b><button class="ring-btn small" id="sheetClose" aria-label="Schließen"><svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></svg></button></div><div id="sheetBody"></div></div></div>
+<div id="toast"></div>
+
+<div id="upd" class="sheet" hidden><div class="sheet-in">
+  <div class="sheet-h"><b id="updTitle">Update verfügbar</b><button class="ring-btn small" id="updClose" aria-label="Schließen"><svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></svg></button></div>
+  <div class="muted" id="updSub" style="font-size:12.5px"></div>
+  <div id="updNotes" class="upd-notes"></div>
+  <div class="upd-bar" id="updBar" hidden><i id="updFill"></i></div>
+  <div class="muted" id="updState" style="font-size:12.5px;margin-top:8px"></div>
+  <button class="btn solid wide" id="updGo">Jetzt installieren</button>
+  <div class="upd-relaunch" id="updRelaunch" hidden>
+    <div><b>Danach automatisch neu starten?</b><small>Dafür einmalig „Über anderen Apps einblenden“ erlauben. Sonst erscheint nach dem Update eine Meldung zum Öffnen.</small></div>
+    <button class="btn" id="relaunchAllow">Erlauben</button>
+  </div>
+</div></div>
+
+<div id="news" class="overlay" hidden>
+  <div class="news-in">
+    <div class="news-top"><span class="muted" id="newsKicker">Willkommen</span><button class="ring-btn small" id="newsClose" aria-label="Schließen"><svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></svg></button></div>
+    <div class="news-track" id="newsTrack"></div>
+    <div class="news-bottom"><div class="news-dots" id="newsDots"></div><button class="btn solid" id="newsNext">Weiter</button></div>
+  </div>
+</div>
+
+<div id="fb" class="sheet" hidden><div class="sheet-in">
+  <div class="sheet-h"><b>Feedback</b><button class="ring-btn small" id="fbClose" aria-label="Schließen"><svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></svg></button></div>
+  <div class="fb-l">Worum geht es?</div>
+  <div class="chips" id="fbType"></div>
+  <div class="fb-l">Welcher Bereich?</div>
+  <div class="chips" id="fbArea"></div>
+  <div class="fb-l">Wie gefällt dir LaserWerk?</div>
+  <div class="rate" id="fbRate"></div>
+  <div class="fb-l">Schnellauswahl</div>
+  <div class="chips" id="fbQuick"></div>
+  <div class="fb-l">Deine Nachricht <span class="muted">(optional)</span></div>
+  <textarea id="fbText" rows="3" placeholder="Was ist dir aufgefallen?"></textarea>
+  <label class="set fb-dev"><div class="l">Geräteinfos anhängen<small id="fbDevInfo">App-Version, Android-Version, Gerät</small></div><span class="sw"><input type="checkbox" id="fbDev" checked><span></span></span></label>
+  <label class="set"><div class="l">Bluetooth-Protokoll anhängen<small>Die letzten Befehle und Antworten – hilft beim Zuordnen</small></div><span class="sw"><input type="checkbox" id="fbLog"><span></span></span></label>
+  <button class="btn solid wide" id="fbSend">Per Messenger teilen</button>
+</div></div>
+
+<nav id="nav">
+  <button data-v="laser" class="on">Laser</button>
+  <button data-v="mess">Messen</button>
+  <button data-v="tools">Werkzeuge</button>
+  <button data-v="fb">Feedback</button>
+  <button data-v="set">Einstellungen</button>
+</nav>
+
+<script src="mess-core.js"></script>
+<script src="app.js"></script>
+<script src="mess.js"></script>
+<script>MS.init();</script>
+</body>
+</html>
