@@ -640,6 +640,13 @@ const MS = (() => {
     if (an.locked.length) h += `<div class="kls warn">Gesperrt: Session ${an.locked.map(esc).join(', ')} ist ungeprüft. Ihre Messwerte fließen nicht ein, bis der Kontrollpunkt gemessen ist.</div>`;
     if (!an.all.some(i => i.d != null)) { tabEl().innerHTML = h + '<div class="empty">Noch keine gültigen Messwerte.</div>'; return; }
     if (!an.final) { const m = an.all.filter(i => i.d != null).length; h += `<div class="kls">Zwischenstand aus ${m} Messwerten (${Math.round(an.coverage * 100)} % der ausgewählten Räume). Die Werte ändern sich noch, solange du misst.</div>`; }
+    { const ly = an.all.filter(i => i.layer != null);
+      if (ly.length) {
+        const mx = ly.reduce((x, y) => y.layer > x.layer ? y : x), maxL = mx.layer, mean = ly.reduce((t, i) => t + Math.max(0, i.layer), 0) / ly.length, ok = maxL <= p.mat.maxLayer, cut = ly.filter(i => i.cut).length;
+        h += `<div class="kneed ${ok ? 'ok' : 'bad'}"><small>Nötige Schichtdicke, um alles auszugleichen</small><b>${f1(maxL, 0)} mm</b>
+          <span>an der tiefsten Stelle (${esc(mx.pt.label)}) · im Schnitt ${f1(mean, 0)} mm · dünnste Stelle ${f1(p.mat.minLayer, 0)} mm</span>
+          <em>${ok ? '✓ Passt: liegt innerhalb der Maximalschicht von ' + f1(p.mat.maxLayer, 0) + ' mm' : '✕ Zu dick: Maximalschicht ist ' + f1(p.mat.maxLayer, 0) + ' mm – in mehreren Lagen arbeiten, anderes Produkt wählen oder hohe Stellen ausschließen/abtragen'}${cut ? ' · ' + cut + ' Punkte müssten abgetragen werden' : ''}</em></div>`;
+      } }
     h += `<div class="kstats">
       <div><b>${an.diff}</b><small>mm Höhenunterschied</small></div>
       <div><b>${Math.round(an.coverage * 100)} %</b><small>gemessen</small></div>

@@ -1,4 +1,4 @@
-{"app":"LaserWerk","package":"de.hitzler.laserwerk","version":"2.5","versionCode":20,
- "url":"https://raw.githubusercontent.com/catcar727/LaserWerk/main/apk/laserwerk-2.5-release.apk",
- "size":349569,"sha256":"42ce342b9726363896483a5e85e22df471a9ac2a9c74e4616830103221625d43","date":"2026-12-12",
- "notes":"Punkte einzeln ausschließen: ⋯ → Punkte ausschließen, Punkte antippen, bestätigen. Ersetzt das Antippen zweier Ecken."}
+{"app":"LaserWerk","package":"de.hitzler.laserwerk","version":"2.6","versionCode":21,
+ "url":"https://raw.githubusercontent.com/catcar727/LaserWerk/main/apk/laserwerk-2.6-release.apk",
+ "size":349569,"sha256":"c1b040a94be4419dc521b2e80477e23f93341d8dda3fb3f262b8ad85e11de919","date":"2026-12-12",
+ "notes":"Nötige Schichtdicke groß in der Auswertung, grün/rot je nach Maximalschicht des Produkts. Punkte einzeln antippen und gesammelt ausschließen (⋯ → Punkte ausschließen)."}

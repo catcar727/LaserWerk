@@ -224,3 +224,12 @@ body.mmode #toast{bottom:auto;top:calc(var(--toph) + 96px)}
 .selbar{align-items:center}
 .selbar span{font-size:13px;color:var(--tx);margin-right:auto;padding-left:4px}
 .selbar span{white-space:nowrap}.selbar .mt{padding:8px 9px}
+/* 2.6 nötige Schichtdicke */
+.kneed{border-radius:16px;padding:14px 16px;margin:12px 0 4px;border:1px solid}
+.kneed.ok{border-color:var(--beam);background:rgba(124,214,122,.12)}
+.kneed.bad{border-color:#e5674f;background:rgba(229,103,79,.14)}
+.kneed small{display:block;font-size:12px;color:var(--tx2)}
+.kneed b{display:block;font-size:40px;font-weight:200;line-height:1.15;font-variant-numeric:tabular-nums}
+.kneed.ok b{color:var(--beam)}.kneed.bad b{color:#e5674f}
+.kneed span{display:block;font-size:12.5px;color:var(--tx2);line-height:1.45}
+.kneed em{display:block;font-style:normal;font-size:13px;margin-top:8px;line-height:1.45}
