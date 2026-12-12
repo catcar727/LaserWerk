@@ -118,11 +118,11 @@
     const N = Math.max(1, Math.round(p.grid.perRoom || 20));
     const area = Math.max(0.1, zoneArea(r)) * 1e6;
     let best = null;
-    for (let g = Math.max(MIN_CELL, Math.sqrt(area / N) * 1.8); g >= MIN_CELL; g *= 0.96) {
+    for (let g = Math.max(MIN_CELL, Math.sqrt(area / N) * 1.8); g >= MIN_CELL; g *= 0.985) {
       const n = latticeIn(p, r, Math.round(g), true).length;
-      const d = Math.abs(n - N) + (n < N ? 0.4 : 0);
+      const d = n < N ? (N - n) * 1.6 : n - N;
       if (!best || d < best.d) best = {g: Math.round(g), d, n};
-      if (n > N * 1.6) break;
+      if (n > N * 2.5) break;
     }
     return best ? best.g : p.grid.g;
   }

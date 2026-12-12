@@ -1,4 +1,4 @@
-{"app":"LaserWerk","package":"de.hitzler.laserwerk","version":"1.10","versionCode":11,
- "url":"https://raw.githubusercontent.com/catcar727/LaserWerk/main/apk/laserwerk-1.10-release.apk",
- "size":341377,"sha256":"dd0bd0edbe962c1b4213cb55dd4dffe4bd36f573bc11d270ad9d100e10c61152","date":"2026-12-12",
- "notes":"Kompakte Zifferntasten im Messmodus: zwei Reihen statt der großen Android-Tastatur, Grundriss und Messpunkte bleiben sichtbar. Umschalten im Projektmenü unter „Eingabe“."}
+{"app":"LaserWerk","package":"de.hitzler.laserwerk","version":"1.11","versionCode":12,
+ "url":"https://raw.githubusercontent.com/catcar727/LaserWerk/main/apk/laserwerk-1.11-release.apk",
+ "size":341377,"sha256":"0bd6d8189b6b12da6d18ecb9c26d375d30dc2cd73c0fddea2064a7721979aa8b","date":"2026-12-12",
+ "notes":"Bleibt im Raum: kein automatischer Sprung mehr in den nächsten Raum. Nach dem letzten Punkt entscheidest du, wie es weitergeht. Mini-Karte mit Punktnummern, andere Räume abgedunkelt, Wechsel nur nach Rückfrage."}

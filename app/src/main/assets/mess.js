@@ -103,7 +103,7 @@ const MS = (() => {
     if (!o.noImg) s += `<image class="kimg" href="${im.src}" x="${-c.px[0] * kx}" y="${-c.px[1] * ky}" width="${im.w * kx}" height="${im.h * ky}" preserveAspectRatio="none"/>`;
     p.rooms.forEach(r => {
       const cur = o.room && o.room === r.id;
-      r.zones.forEach(z => { s += `<polygon class="kz${cur ? ' cur' : ''}${r.level ? '' : ' nolv'}${r.measure === false ? ' off' : ''}" points="${z.poly.map(q => q.join(',')).join(' ')}"/>`; });
+      r.zones.forEach(z => { s += `<polygon class="kz${cur ? ' cur' : o.focus ? ' dim' : ''}${r.level ? '' : ' nolv'}${r.measure === false ? ' off' : ''}" points="${z.poly.map(q => q.join(',')).join(' ')}"/>`; });
     });
     /* Heatmap-Zellen */
     if (o.heat) {
@@ -128,7 +128,7 @@ const MS = (() => {
         if (o.room && pt.room !== o.room && !o.allPts) return;
         const cls = 'kp ' + pt.status + (pt.kind !== 'grid' ? ' xtra' : '') + (o.cur === pt.id ? ' now' : '') + (o.next === pt.id ? ' nx' : '');
         s += `<circle class="${cls}" data-pt="${pt.id}" cx="${pt.x}" cy="${pt.y}" r="${o.cur === pt.id ? 150 : big ? 75 : 60}"/>`;
-        if (big && o.labels) s += `<text class="kl" x="${pt.x}" y="${pt.y - 110}">${esc(pt.label.split('-')[1] || pt.label)}</text>`;
+        if (o.labels && (big || o.focus)) { const fs = Math.round(Math.max(80, vb[2] / 34)); s += `<text class="kl" x="${pt.x}" y="${pt.y - fs * 0.9}" style="font-size:${fs}px">${esc(String(+(pt.label.split('-')[1] || 0)) || pt.label)}</text>`; }
       });
       if (o.cur) { const c2 = ptById(o.cur); if (c2) s += `<circle class="kring" cx="${c2.x}" cy="${c2.y}" r="260"/>`; }
     }
@@ -331,12 +331,43 @@ const MS = (() => {
   function goMeasure(id, edit) {
     const p = S.p;
     if (edit && p.pos.cur && p.pos.cur !== id) S.ret = p.pos.cur;
-    p.pos.cur = id; persist(); S.tab = 'mess'; render();
+    p.pos.cur = id; const g = ptById(id); if (g) p.pos.room = g.room; persist(); S.tab = 'mess'; render();
+  }
+  /* Im Raum bleiben: nach dem Speichern nur innerhalb des aktuellen Raums weiter */
+  const stayIn = () => S.p.settings.stayInRoom !== false;
+  function nextIn(fromId) {
+    const p = S.p, from = ptById(fromId);
+    if (!stayIn() || !from) return KM.nextOpen(p, fromId);
+    const list = p.points.filter(x => x.room === from.room && x.status !== 'excl');
+    const i = list.indexOf(from), rot = list.slice(i + 1).concat(list.slice(0, i + 1));
+    return rot.find(x => x.status === 'open' && x !== from) || null;
+  }
+  function setCur(next, fromPt) {
+    const p = S.p;
+    p.pos.cur = next ? next.id : null;
+    if (next) p.pos.room = next.room; else if (fromPt) p.pos.room = fromPt.room;
   }
   function curPoint() {
     const p = S.p; let c = p.pos.cur && ptById(p.pos.cur);
-    if (!c || c.status === 'excl') { c = KM.nextOpen(p, null); p.pos.cur = c ? c.id : null; }
-    return c;
+    if (c && c.status !== 'excl') { p.pos.room = c.room; return c; }
+    if (stayIn() && p.pos.room && roomById(p.pos.room)) {
+      c = p.points.find(x => x.room === p.pos.room && x.status === 'open') || null;
+      p.pos.cur = c ? c.id : null; return c;   // null = Raum fertig → Auswahlseite
+    }
+    c = KM.nextOpen(p, null); setCur(c); return c;
+  }
+  /* Seite „Raum fertig“: der Nutzer entscheidet, wie es weitergeht */
+  function roomCompleteView(an) {
+    const p = S.p, r = roomById(p.pos.room), pts = p.points.filter(x => x.room === r.id);
+    const d = pts.filter(x => x.status === 'done').length, sk = pts.filter(x => x.status === 'skip').length, ex = pts.filter(x => x.status === 'excl').length;
+    const idx = p.roomOrder.indexOf(r.id), order = p.roomOrder.slice(idx + 1).concat(p.roomOrder.slice(0, idx));
+    const nextR = order.map(roomById).find(x => x.measure !== false && p.points.some(q => q.room === x.id && q.status === 'open'));
+    tabEl().innerHTML = `<div class="kdone"><div class="kdone-i">✓</div><div class="page-t">${esc(r.name)} fertig</div>
+      <div class="muted ks">${d} gemessen${sk ? ' · ' + sk + ' übersprungen' : ''}${ex ? ' · ' + ex + ' nicht messbar' : ''}</div></div>
+      ${nextR ? `<button class="btn solid wide big" data-gor="${nextR.id}">Weiter mit ${esc(nextR.name)}</button>` : '<div class="empty">In den ausgewählten Räumen ist nichts mehr offen.</div>'}
+      ${sk ? `<button class="btn wide" data-k="redoSkip">Übersprungene hier nachmessen (${sk})</button>` : ''}
+      <button class="btn wide" data-k="roomPick">Anderen Raum wählen</button>
+      <button class="btn wide" data-tab="ausw">Zur Auswertung</button>`;
   }
   function laserStrip() {
     if (typeof conn === 'undefined' || conn !== 'on') return '<div class="kls off">Laser nicht verbunden – Messen geht trotzdem. Verbunden zeigt LaserWerk hier, ob der Laser waagerecht steht.</div>';
@@ -349,11 +380,12 @@ const MS = (() => {
   function rMess(an) {
     const p = S.p, pt = curPoint(), ses = KM.session(p, p.curSession);
     if (!S.tiltBase && typeof tilt !== 'undefined' && tilt && live()) S.tiltBase = [tilt.x, tilt.y];
+    if (!pt && stayIn() && p.pos.room && roomById(p.pos.room)) return roomCompleteView(an);
     if (!pt) {
       tabEl().innerHTML = `<div class="empty">Alle Punkte sind gemessen oder ausgeschlossen.<br>Übersprungene Punkte findest du unter „Werte“.</div><button class="btn solid wide" data-tab="ausw">Zur Auswertung</button>`; return;
     }
     const r = roomById(pt.room), rp = p.points.filter(x => x.room === r.id && x.status !== 'excl'), rd = rp.filter(x => x.status === 'done').length;
-    const nx = KM.nextOpen(Object.assign({}, p, {points: p.points.map(x => x.id === pt.id ? Object.assign({}, x, {status: 'done'}) : x)}), pt.id);
+    const nx = nextIn(pt.id);
     const b = KM.bbox(r.zones.map(z => z.poly)), pad = 500, vb = [b.x0 - pad, b.y0 - pad, b.x1 - b.x0 + pad * 2, b.y1 - b.y0 + pad * 2];
     const m = p.meas[pt.id];
     /* Position: Reihe/Platz und Abstände zu den Raumkanten */
@@ -365,7 +397,7 @@ const MS = (() => {
     h += `<div class="kmm">
       <button class="kroom" data-k="roomPick">${esc(r.name)} <svg viewBox="0 0 24 24"><path d="M7 10l5 5 5-5"/></svg><span>${rd}/${rp.length}</span></button>
       <div class="klabel">${esc(pt.label)}${pt.kind !== 'grid' ? `<small>${KIND[pt.kind]}</small>` : ''}</div>
-      <div class="kmini" id="kMini">${mapSVG({vb, room: r.id, cur: pt.id, next: nx && nx.room === r.id ? nx.id : null, noImg: false, noNames: true})}</div>
+      <div class="kmini" id="kMini">${mapSVG({vb, room: r.id, cur: pt.id, next: nx && nx.room === r.id ? nx.id : null, noImg: false, noNames: true, labels: true, focus: true})}</div>
       <div class="kpos">Reihe ${rowNo} · Platz ${place} von ${row.length} ${row.length > 1 && row[0].x < row[row.length - 1].x ? '(von links)' : ''}<br>${f1(dl, 2)} m von links · ${f1(dt, 2)} m von oben · ${f1(dr, 2)} m von rechts · ${f1(db, 2)} m von unten</div>
       ${m ? `<div class="kold">Bisher ${m.raw} mm · ändern und speichern überschreibt (Verlauf bleibt)</div>` : ''}
       ${usePad() ? `<div class="kentry pad"><div class="kpl"><div class="kpl-t"><b>${esc(pt.label)}</b><small>${esc(r.name)}${m ? ' · bisher ' + m.raw : ''}</small></div><div class="kval"><input id="mIn" class="kin" inputmode="none" readonly autocomplete="off" placeholder="––––"><span>mm</span></div></div>
@@ -387,7 +419,12 @@ const MS = (() => {
     if (!usePad()) setTimeout(() => { try { inp.focus(); } catch (e) {} }, 60);
     padLayout();
     if (usePad()) { const v = $('#v-mess'), k = $('.kmm'); if (v && k) v.scrollTop = Math.max(0, k.getBoundingClientRect().top - v.getBoundingClientRect().top + v.scrollTop - 70); }
-    bindMap($('#kMini'), (q, t) => { const el = t && t.closest && t.closest('[data-pt]'); if (el && el.dataset.pt !== pt.id) goMeasure(el.dataset.pt, true); }, {fixed: true});
+    bindMap($('#kMini'), (q, t) => {
+      const el = t && t.closest && t.closest('[data-pt]'); if (!el || el.dataset.pt === pt.id) return;
+      const to = ptById(el.dataset.pt), mm = $('#mMsg'); if (!to || !mm) return;
+      mm.innerHTML = `Zu <b>${esc(to.label)}</b> wechseln?${to.status === 'done' ? ' (gemessen: ' + p.meas[to.id].raw + ' mm)' : ''} <button class="btn" id="mJump">Ja</button> <button class="btn" id="mNo">Nein</button>`;
+      $('#mJump').onclick = () => goMeasure(to.id, to.status === 'done'); $('#mNo').onclick = () => { mm.textContent = ''; };
+    }, {fixed: true});
   }
   /* Eigene, flache Zifferntastatur statt der großen Systemtastatur */
   const usePad = () => !S.p || S.p.settings.ownPad !== false;
@@ -439,9 +476,9 @@ const MS = (() => {
     if (!commit(pt.id, v.v)) { msg.textContent = 'Speichern fehlgeschlagen – bitte erneut versuchen. Es wurde nichts übernommen.'; return; }
     vib();
     let next;
-    if (S.ret) { next = ptById(S.ret); S.ret = null; if (next && next.status === 'done') next = KM.nextOpen(p, next.id); }
-    else next = KM.nextOpen(p, pt.id);
-    p.pos.cur = next ? next.id : null; persist();
+    if (S.ret) { next = ptById(S.ret); S.ret = null; if (next && next.status === 'done') next = nextIn(next.id); }
+    else next = nextIn(pt.id);
+    setCur(next, pt); persist();
     toast(pt.label + ': ' + v.v + ' mm');
     render();
   }
@@ -780,7 +817,7 @@ const MS = (() => {
   function projSheet() {
     loadList();
     openSheet('Projekte', S.list.map(x => `<div class="rowx"><div class="l">${esc(x.name)}${x.demo ? ' · DEMO' : ''}<small>${x.m}/${x.n} gemessen · ${new Date(x.updated).toLocaleString('de-DE', {day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit'})}</small></div>${S.p && x.id === S.p.id ? '<span class="tagok" style="font-size:13px">offen</span>' : `<button class="btn" data-po="${x.id}">Öffnen</button>`}</div>`).join('') +
-      `<div class="acts" style="margin-top:14px"><button class="chip" data-pa="new">+ Neues Kellerprojekt</button><button class="chip" data-pa="demo">+ Demoprojekt</button><button class="chip" data-pa="ren">Umbenennen</button><button class="chip" data-pa="del">Löschen</button><button class="chip" data-pa="aw">Bildschirm wach: ${S.p.settings.keepAwake ? 'an' : 'aus'}</button><button class="chip" data-pa="vib">Vibration: ${S.p.settings.vibrate ? 'an' : 'aus'}</button><button class="chip" data-pa="pad">Eingabe: ${usePad() ? 'eigene Zifferntasten' : 'Android-Tastatur'}</button></div>`);
+      `<div class="acts" style="margin-top:14px"><button class="chip" data-pa="new">+ Neues Kellerprojekt</button><button class="chip" data-pa="demo">+ Demoprojekt</button><button class="chip" data-pa="ren">Umbenennen</button><button class="chip" data-pa="del">Löschen</button><button class="chip" data-pa="aw">Bildschirm wach: ${S.p.settings.keepAwake ? 'an' : 'aus'}</button><button class="chip" data-pa="vib">Vibration: ${S.p.settings.vibrate ? 'an' : 'aus'}</button><button class="chip" data-pa="stay">Im Raum bleiben: ${stayIn() ? 'an' : 'aus'}</button><button class="chip" data-pa="pad">Eingabe: ${usePad() ? 'eigene Zifferntasten' : 'Android-Tastatur'}</button></div>`);
     $('#sheetBody').onclick = e => {
       const o = e.target.closest('[data-po]'); if (o) { open(o.dataset.po); $('#sheet').hidden = true; S.tab = 'plan'; return render(); }
       const a = e.target.closest('[data-pa]'); if (!a) return;
@@ -791,6 +828,7 @@ const MS = (() => {
       if (k === 'aw') S.p.settings.keepAwake = !S.p.settings.keepAwake;
       if (k === 'vib') S.p.settings.vibrate = !S.p.settings.vibrate;
       if (k === 'pad') S.p.settings.ownPad = !usePad();
+      if (k === 'stay') S.p.settings.stayInRoom = !stayIn();
       persist(); projSheet();
     };
   }
@@ -806,7 +844,7 @@ const MS = (() => {
     const mv = t.closest('[data-mv]'); if (mv) { const [i, d] = mv.dataset.mv.split(':').map(Number); if (KM.moveRoom(p, i, d)) persist(); return render(); }
     const ra = t.closest('[data-ract]'); if (ra) { const r = roomById(ra.dataset.ract); r.measure = r.measure === false; persist(); return render(); }
     const rall = t.closest('[data-rall]'); if (rall) { p.rooms.forEach(r => r.measure = rall.dataset.rall === '1'); persist(); return render(); }
-    const rp = t.closest('[data-rpick]'); if (rp) { const r = roomById(rp.dataset.rpick); r.measure = true; const f = KM.firstInRoom(p, r.id); if (f) { p.pos.cur = f.id; S.ret = null; } persist(); $('#sheet').hidden = true; S.tab = 'mess'; return render(); }
+    const rp = t.closest('[data-rpick]'); if (rp) { const r = roomById(rp.dataset.rpick); r.measure = true; const f = KM.firstInRoom(p, r.id); p.pos.room = r.id; p.pos.cur = f && f.status !== 'done' ? f.id : null; S.ret = null; persist(); $('#sheet').hidden = true; S.tab = 'mess'; return render(); }
     const rm = t.closest('[data-room]'); if (rm) return roomSheet(rm.dataset.room);
     const fs = t.closest('[data-fst]'); if (fs) { S.fst = fs.dataset.fst; return render(); }
     const fr = t.closest('[data-froom]'); if (fr) { S.froom = fr.dataset.froom; return render(); }
@@ -815,6 +853,7 @@ const MS = (() => {
     const se = t.closest('[data-ses]'); if (se) { p.curSession = se.dataset.ses; persist(); return render(); }
     const x = t.closest('[data-x]'); if (x) return exportX(x.dataset.x);
     const kp = t.closest('[data-kp]'); if (kp) return padKey(kp.dataset.kp);
+    const gor = t.closest('[data-gor]'); if (gor) { const f = p.points.find(x => x.room === gor.dataset.gor && x.status === 'open'); p.pos.room = gor.dataset.gor; p.pos.cur = f ? f.id : null; persist(); return render(); }
     const k = t.closest('[data-k]'); if (!k) return;
     switch (k.dataset.k) {
       case 'newKeller': createProject(false); return render();
@@ -839,16 +878,17 @@ const MS = (() => {
       case 'ref': { p.ref.desc = $('#rDesc').value.trim(); const hh = parseInt($('#rH').value, 10); if (hh > 0) p.ref.heightMm = hh; const pl = $('#rPl').value.split(/[^0-9]+/).map(Number).filter(n => n > 0); if (pl.length === 2 && pl[0] < pl[1]) { p.plaus.min = pl[0]; p.plaus.max = pl[1]; } p.confirm.ref = true; persist(); toast('Referenz gespeichert'); return render(); }
       case 'start': S.tab = 'mess'; return render();
       case 'save': return saveCur();
-      case 'skip': { const pt = curPoint(); if (!pt) return; KM.setStatus(p, pt.id, 'skip'); const nx = S.ret ? ptById(S.ret) : KM.nextOpen(p, pt.id); S.ret = null; p.pos.cur = nx ? nx.id : null; if (!persist()) toast('Speichern fehlgeschlagen'); toast(pt.label + ' übersprungen'); return render(); }
+      case 'skip': { const pt = curPoint(); if (!pt) return; KM.setStatus(p, pt.id, 'skip'); const nx = S.ret ? ptById(S.ret) : nextIn(pt.id); S.ret = null; setCur(nx, pt); if (!persist()) toast('Speichern fehlgeschlagen'); toast(pt.label + ' übersprungen'); return render(); }
       case 'last': return lastEdit();
       case 'nope': {
         const pt = curPoint(); if (!pt) return;
         KM.setStatus(p, pt.id, 'excl'); pt.note = 'nicht messbar';
-        const nx = S.ret ? ptById(S.ret) : KM.nextOpen(p, pt.id); S.ret = null; p.pos.cur = nx ? nx.id : null;
+        const nx = S.ret ? ptById(S.ret) : nextIn(pt.id); S.ret = null; setCur(nx, pt);
         if (!persist()) toast('Speichern fehlgeschlagen'); else toast(pt.label + ' als nicht messbar markiert · unter „Werte“ wieder aktivierbar');
         return render();
       }
       case 'moveLaser': { const cs = KM.session(p, p.curSession); if (cs && !cs.verified) return verifySheet(); return moveWizard(0); }
+      case 'redoSkip': { p.points.forEach(x => { if (x.room === p.pos.room && x.status === 'skip') KM.setStatus(p, x.id, 'open'); }); p.pos.cur = null; persist(); return render(); }
       case 'roomPick': {
         let no = 0;
         openSheet('Raum wählen', p.roomOrder.map(id => { const r = roomById(id), on = r.measure !== false, pts = p.points.filter(x => x.room === id && x.status !== 'excl'), d = pts.filter(x => x.status === 'done').length;
@@ -861,8 +901,8 @@ const MS = (() => {
         const open = p.points.filter(x => x.room === r.id && x.status === 'open').length;
         if (open > 1 && !confirm(r.name + ' beenden? ' + open + ' offene Punkte werden ausgelassen – du kannst sie unter „Werte“ später wieder öffnen.')) return;
         KM.finishRoom(p, r.id);
-        const nx = KM.nextOpen(p, pt.id); p.pos.cur = nx ? nx.id : null; S.ret = null;
-        if (!persist()) toast('Speichern fehlgeschlagen'); else toast(r.name + ' fertig' + (nx ? ' · weiter in ' + roomById(nx.room).name : ''));
+        S.ret = null; p.pos.cur = null; p.pos.room = r.id;
+        if (!persist()) toast('Speichern fehlgeschlagen');
         return render();
       }
       case 'undo': return doUndo();
