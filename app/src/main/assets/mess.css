@@ -124,3 +124,23 @@ body.kb .kentry .kin{font-size:44px;padding:0}
 body.kb .kentry .kmsg{min-height:0;margin:4px 0}
 body.kb .kentry .btn.big{margin-top:6px;padding:12px}
 body.kb #v-mess{padding-bottom:calc(var(--ime) + 190px)}
+/* 1.10 eigene Zifferntastatur */
+body.padmode #v-mess{padding-bottom:calc(var(--navh) + 190px)}
+body.padmode .kentry.pad{position:fixed;left:0;right:0;bottom:var(--navh);z-index:1100;background:var(--bg);border-top:1px solid var(--line2);padding:8px 14px 10px;box-shadow:0 -12px 28px rgba(0,0,0,.9)}
+.kpl{display:flex;align-items:center;gap:10px;padding:0 6px}
+.kpl-t{flex:1;min-width:0;text-align:left}
+.kpl-t b{display:block;font-size:17px;font-weight:500}
+.kpl-t small{display:block;font-size:12px;color:var(--mu);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kval{display:flex;align-items:baseline;gap:6px;border-bottom:1px solid var(--tx);padding-bottom:2px}
+.kval .kin{width:130px;font-size:38px;text-align:right;padding:0;caret-color:transparent}
+.kval span{font-size:14px;color:var(--mu)}
+.kentry.pad .kmsg{min-height:0;margin:4px 6px;text-align:left;font-size:12.5px}
+.kpad{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;margin-top:6px}
+.kk{height:46px;border-radius:12px;background:#151515;border:1px solid var(--line2);font-size:21px;font-weight:300;color:var(--tx)}
+.kk:active{background:#2a2a2a}
+.kk.del{font-size:18px;color:var(--tx2)}
+.kk.ok{grid-column:span 3;background:var(--tx);color:#000;font-size:15px;font-weight:500;border-color:var(--tx)}
+.kk.ok:active{background:#ccc}
+body.kb.padmode .kentry.pad{bottom:var(--ime)}
+body.padmode #toast{bottom:auto;top:calc(var(--sat) + 70px)}
+body.padmode .klabel{font-size:34px;margin:0 0 4px}body.padmode .kmini{height:30vh}

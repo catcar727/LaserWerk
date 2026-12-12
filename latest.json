@@ -1,4 +1,4 @@
-{"app":"LaserWerk","package":"de.hitzler.laserwerk","version":"1.9","versionCode":10,
- "url":"https://raw.githubusercontent.com/catcar727/LaserWerk/main/apk/laserwerk-1.9-release.apk",
- "size":337281,"sha256":"4084a5597b9be9c6a6830990c348dda168cf65de6778ac49dbecf02737096687","date":"2026-12-12",
- "notes":"Eingabe immer sichtbar: Beim Eintippen sitzt die Eingabezeile mit Punktnummer, Wert und „Speichern & weiter“ direkt über der Tastatur. Auch im Assistenten und in Fenstern rutschen Feld und Knopf über die Tastatur."}
+{"app":"LaserWerk","package":"de.hitzler.laserwerk","version":"1.10","versionCode":11,
+ "url":"https://raw.githubusercontent.com/catcar727/LaserWerk/main/apk/laserwerk-1.10-release.apk",
+ "size":341377,"sha256":"dd0bd0edbe962c1b4213cb55dd4dffe4bd36f573bc11d270ad9d100e10c61152","date":"2026-12-12",
+ "notes":"Kompakte Zifferntasten im Messmodus: zwei Reihen statt der großen Android-Tastatur, Grundriss und Messpunkte bleiben sichtbar. Umschalten im Projektmenü unter „Eingabe“."}

@@ -211,6 +211,7 @@ const MS = (() => {
       <div class="chips row ktabs">${TABS.map(t => `<button class="chip ${S.tab === t[0] ? 'on' : ''}" data-tab="${t[0]}">${t[1]}</button>`).join('')}</div><div id="kTab"></div>`;
     root.innerHTML = h;
     ({plan: rPlan, mess: rMess, werte: rWerte, ausw: rAusw, mat: rMat, exp: rExp})[S.tab](an);
+    padLayout();
     if (N) N.keepScreen((S.tab === 'mess' && p.settings.keepAwake) || (cfg.keepScreen && conn === 'on'));
   }
   const tabEl = () => $('#kTab');
@@ -367,10 +368,13 @@ const MS = (() => {
       <div class="kmini" id="kMini">${mapSVG({vb, room: r.id, cur: pt.id, next: nx && nx.room === r.id ? nx.id : null, noImg: false, noNames: true})}</div>
       <div class="kpos">Reihe ${rowNo} · Platz ${place} von ${row.length} ${row.length > 1 && row[0].x < row[row.length - 1].x ? '(von links)' : ''}<br>${f1(dl, 2)} m von links · ${f1(dt, 2)} m von oben · ${f1(dr, 2)} m von rechts · ${f1(db, 2)} m von unten</div>
       ${m ? `<div class="kold">Bisher ${m.raw} mm · ändern und speichern überschreibt (Verlauf bleibt)</div>` : ''}
-      <div class="kentry"><div class="kentry-l"><b>${esc(pt.label)}</b> · ${esc(r.name)}${m ? ' · bisher ' + m.raw + ' mm' : ''}</div>
+      ${usePad() ? `<div class="kentry pad"><div class="kpl"><div class="kpl-t"><b>${esc(pt.label)}</b><small>${esc(r.name)}${m ? ' · bisher ' + m.raw : ''}</small></div><div class="kval"><input id="mIn" class="kin" inputmode="none" readonly autocomplete="off" placeholder="––––"><span>mm</span></div></div>
+      <div id="mMsg" class="kmsg"></div>
+      <div class="kpad">${['1', '2', '3', '4', '5', '6', 'del', '7', '8', '9', '0', 'ok'].map(k => `<button class="kk${k === 'ok' ? ' ok' : k === 'del' ? ' del' : ''}" data-kp="${k}">${k === 'del' ? '⌫' : k === 'ok' ? 'Speichern ›' : k}</button>`).join('')}</div></div>`
+      : `<div class="kentry"><div class="kentry-l"><b>${esc(pt.label)}</b> · ${esc(r.name)}${m ? ' · bisher ' + m.raw + ' mm' : ''}</div>
       <div class="kinw"><input id="mIn" class="kin" inputmode="numeric" pattern="[0-9]*" enterkeyhint="done" autocomplete="off" placeholder="––––"><span>mm</span></div>
       <div id="mMsg" class="kmsg"></div>
-      <button class="btn solid wide big" data-k="save">Speichern &amp; weiter</button></div>
+      <button class="btn solid wide big" data-k="save">Speichern &amp; weiter</button></div>`}
       <div class="big-row"><button class="btn" data-k="skip">Überspringen</button><button class="btn" data-k="last">Letzten bearbeiten</button><button class="btn" data-k="undo">Rückgängig</button></div>
       <div class="big-row"><button class="btn" data-k="nope">Nicht messbar</button><button class="btn" data-k="moveLaser">Laser versetzen</button><button class="btn" data-k="roomDone">Raum fertig</button></div>
       ${zwischenstand(an, r, pt)}
@@ -380,8 +384,24 @@ const MS = (() => {
     const zs = $('#kZs'); if (zs) zs.addEventListener('toggle', () => { S.zs = zs.open; });
     const inp = $('#mIn');
     inp.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); saveCur(); } };
-    setTimeout(() => { try { inp.focus(); } catch (e) {} }, 60);
+    if (!usePad()) setTimeout(() => { try { inp.focus(); } catch (e) {} }, 60);
+    padLayout();
+    if (usePad()) { const v = $('#v-mess'), k = $('.kmm'); if (v && k) v.scrollTop = Math.max(0, k.getBoundingClientRect().top - v.getBoundingClientRect().top + v.scrollTop - 70); }
     bindMap($('#kMini'), (q, t) => { const el = t && t.closest && t.closest('[data-pt]'); if (el && el.dataset.pt !== pt.id) goMeasure(el.dataset.pt, true); }, {fixed: true});
+  }
+  /* Eigene, flache Zifferntastatur statt der großen Systemtastatur */
+  const usePad = () => !S.p || S.p.settings.ownPad !== false;
+  function padLayout() {
+    const nav = $('#nav'); document.documentElement.style.setProperty('--navh', (nav ? nav.offsetHeight : 64) + 'px');
+    document.body.classList.toggle('padmode', usePad() && S.tab === 'mess' && typeof view !== 'undefined' && view === 'mess' && !!$('.kentry.pad'));
+  }
+  function padKey(k) {
+    const inp = $('#mIn'); if (!inp) return;
+    if (k === 'ok') return saveCur();
+    if (k === 'del') inp.value = inp.value.slice(0, -1);
+    else if (/^\d$/.test(k) && inp.value.length < 5) inp.value += k;
+    const msg = $('#mMsg'); if (msg && msg.textContent && !msg.querySelector('button')) msg.textContent = '';
+    if (navigator.vibrate && S.p.settings.vibrate) try { navigator.vibrate(8); } catch (e) {}
   }
   /* Zwischenstand im Messmodus: was bisher gemessen ist */
   function zwischenstand(an, r, pt) {
@@ -760,7 +780,7 @@ const MS = (() => {
   function projSheet() {
     loadList();
     openSheet('Projekte', S.list.map(x => `<div class="rowx"><div class="l">${esc(x.name)}${x.demo ? ' · DEMO' : ''}<small>${x.m}/${x.n} gemessen · ${new Date(x.updated).toLocaleString('de-DE', {day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit'})}</small></div>${S.p && x.id === S.p.id ? '<span class="tagok" style="font-size:13px">offen</span>' : `<button class="btn" data-po="${x.id}">Öffnen</button>`}</div>`).join('') +
-      `<div class="acts" style="margin-top:14px"><button class="chip" data-pa="new">+ Neues Kellerprojekt</button><button class="chip" data-pa="demo">+ Demoprojekt</button><button class="chip" data-pa="ren">Umbenennen</button><button class="chip" data-pa="del">Löschen</button><button class="chip" data-pa="aw">Bildschirm wach: ${S.p.settings.keepAwake ? 'an' : 'aus'}</button><button class="chip" data-pa="vib">Vibration: ${S.p.settings.vibrate ? 'an' : 'aus'}</button></div>`);
+      `<div class="acts" style="margin-top:14px"><button class="chip" data-pa="new">+ Neues Kellerprojekt</button><button class="chip" data-pa="demo">+ Demoprojekt</button><button class="chip" data-pa="ren">Umbenennen</button><button class="chip" data-pa="del">Löschen</button><button class="chip" data-pa="aw">Bildschirm wach: ${S.p.settings.keepAwake ? 'an' : 'aus'}</button><button class="chip" data-pa="vib">Vibration: ${S.p.settings.vibrate ? 'an' : 'aus'}</button><button class="chip" data-pa="pad">Eingabe: ${usePad() ? 'eigene Zifferntasten' : 'Android-Tastatur'}</button></div>`);
     $('#sheetBody').onclick = e => {
       const o = e.target.closest('[data-po]'); if (o) { open(o.dataset.po); $('#sheet').hidden = true; S.tab = 'plan'; return render(); }
       const a = e.target.closest('[data-pa]'); if (!a) return;
@@ -770,6 +790,7 @@ const MS = (() => {
       if (k === 'del') { const n = prompt('Zum Löschen den Projektnamen eintippen: ' + S.p.name); if (n !== S.p.name) return toast('Nicht gelöscht'); if (N) N.fsDelete(fname(S.p.id)); else localStorage.removeItem('km_' + S.p.id); S.p = null; LS.set('kmCur', null); $('#sheet').hidden = true; return render(); }
       if (k === 'aw') S.p.settings.keepAwake = !S.p.settings.keepAwake;
       if (k === 'vib') S.p.settings.vibrate = !S.p.settings.vibrate;
+      if (k === 'pad') S.p.settings.ownPad = !usePad();
       persist(); projSheet();
     };
   }
@@ -793,6 +814,7 @@ const MS = (() => {
     const hm = t.closest('[data-hm]'); if (hm) { S.hm = hm.dataset.hm; return render(); }
     const se = t.closest('[data-ses]'); if (se) { p.curSession = se.dataset.ses; persist(); return render(); }
     const x = t.closest('[data-x]'); if (x) return exportX(x.dataset.x);
+    const kp = t.closest('[data-kp]'); if (kp) return padKey(kp.dataset.kp);
     const k = t.closest('[data-k]'); if (!k) return;
     switch (k.dataset.k) {
       case 'newKeller': createProject(false); return render();
@@ -866,6 +888,16 @@ const MS = (() => {
     const root = $('#messBody'); if (!root) return;
     root.addEventListener('click', onClick);
     root.addEventListener('change', onChange);
+    /* auch Hardware-/Bluetooth-Tastaturen tippen in die eigene Tastatur */
+    document.addEventListener('keydown', e => {
+      if (!S.p || !usePad() || S.tab !== 'mess' || typeof view === 'undefined' || view !== 'mess') return;
+      if (e.target && /INPUT|TEXTAREA/.test(e.target.tagName) && e.target.id !== 'mIn') return;
+      if (!$('#sheet').hidden) return;
+      if (/^\d$/.test(e.key)) { padKey(e.key); e.preventDefault(); }
+      else if (e.key === 'Backspace') { padKey('del'); e.preventDefault(); }
+      else if (e.key === 'Enter') { padKey('ok'); e.preventDefault(); }
+    });
+    new MutationObserver(() => padLayout()).observe(document.getElementById('v-mess'), {attributes: true, attributeFilter: ['class']});
   }
   /* Laser-Meldungen live in den Messmodus durchreichen */
   let lt = 0;
