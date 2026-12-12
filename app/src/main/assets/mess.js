@@ -405,12 +405,12 @@ const MS = (() => {
     let h = laserStrip();
     if (!ses.verified) h += `<div class="kls warn">Session „${esc(ses.name)}“ ist noch nicht geprüft. Messwerte werden gespeichert, aber erst nach dem Kontrollpunkt ausgewertet. <button class="btn" data-k="verify">Kontrollpunkt</button></div>`;
     h += `<div class="kmm">
-      <button class="kroom" data-k="roomPick">${esc(r.name)} <svg viewBox="0 0 24 24"><path d="M7 10l5 5 5-5"/></svg><span>${rd}/${rp.length}</span></button>
+      <button class="kroom" data-k="roomPick"><span class="kroom-n">${esc(r.name)}</span><span class="kroom-c">${rd}/${rp.length}</span><span class="kroom-b">Raum wechseln <svg viewBox="0 0 24 24"><path d="M7 10l5 5 5-5"/></svg></span></button>
       <div class="klabel">${esc(pt.label)}${pt.kind !== 'grid' ? `<small>${KIND[pt.kind]}</small>` : ''}</div>
       <div class="kmini" id="kMini">${mapSVG({vb, room: r.id, cur: pt.id, next: nx && nx.room === r.id ? nx.id : null, noImg: false, noNames: true, labels: true, focus: true})}</div>
       <div class="kpos">Reihe ${rowNo} · Platz ${place} von ${row.length} ${row.length > 1 && row[0].x < row[row.length - 1].x ? '(von links)' : ''}<br>${f1(dl, 2)} m von links · ${f1(dt, 2)} m von oben · ${f1(dr, 2)} m von rechts · ${f1(db, 2)} m von unten</div>
       ${m ? `<div class="kold">Bisher ${m.raw} mm · ändern und speichern überschreibt (Verlauf bleibt)</div>` : ''}
-      ${usePad() ? `<div class="kentry pad"><div class="kpl"><div class="kpl-t"><b>${esc(pt.label)}</b><small>${esc(r.name)}${m ? ' · bisher ' + m.raw : ''}</small></div><div class="kval"><input id="mIn" class="kin" inputmode="none" readonly autocomplete="off" placeholder="––––"><span>mm</span></div></div>
+      ${usePad() ? `<div class="kentry pad"><div class="kpl"><button class="kpl-t" data-k="roomPick"><b>${esc(pt.label)}</b><small>${esc(r.name)} ▾${m ? ' · bisher ' + m.raw : ''}</small></button><div class="kval"><input id="mIn" class="kin" inputmode="none" readonly autocomplete="off" placeholder="––––"><span>mm</span></div></div>
       <div id="mMsg" class="kmsg"></div>
       <div class="kpad">${['1', '2', '3', '4', '5', '6', 'del', '7', '8', '9', '0', 'ok'].map(k => `<button class="kk${k === 'ok' ? ' ok' : k === 'del' ? ' del' : ''}" data-kp="${k}">${k === 'del' ? '⌫' : k === 'ok' ? 'Speichern ›' : k}</button>`).join('')}</div></div>`
       : `<div class="kentry"><div class="kentry-l"><b>${esc(pt.label)}</b> · ${esc(r.name)}${m ? ' · bisher ' + m.raw + ' mm' : ''}</div>
@@ -428,7 +428,7 @@ const MS = (() => {
     inp.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); saveCur(); } };
     if (!usePad()) setTimeout(() => { try { inp.focus(); } catch (e) {} }, 60);
     padLayout();
-    if (usePad()) { const v = $('#v-mess'), k = $('.kmm'); if (v && k) v.scrollTop = Math.max(0, k.getBoundingClientRect().top - v.getBoundingClientRect().top + v.scrollTop - 70); }
+    if (usePad()) { const v = $('#v-mess'), k = $('.kmm'), hd = $('#top'); if (v && k) v.scrollTop = Math.max(0, k.getBoundingClientRect().top - v.getBoundingClientRect().top + v.scrollTop - (hd ? hd.offsetHeight : 66)); }
     bindMap($('#kMini'), (q, t) => {
       const el = t && t.closest && t.closest('[data-pt]'); if (!el || el.dataset.pt === pt.id) return;
       const to = ptById(el.dataset.pt), mm = $('#mMsg'); if (!to || !mm) return;
