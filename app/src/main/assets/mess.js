@@ -80,7 +80,7 @@ const MS = (() => {
       if (d == null && S.est) { d = KM.estimate(p, i.pt, an); est = d != null; }
       let v = null, cut = false, thick = false, flat = false;
       if (d != null) {
-        if (S.hm === 'grind') { if (i.layer != null && !est) { const dep = (S.ab || 3) + p.mat.minLayer - i.layer; if (dep > 0) v = dep; else flat = true; } }
+        if (S.hm === 'grind') { if (i.layer != null && !est) { const dep = abV() + p.mat.minLayer - i.layer; if (dep > 0) v = dep; else flat = true; } }
         else if (S.hm === 'height') v = an.maxD != null ? an.maxD - d : null;
         else if (i.room.level && zr(an, i.room) != null) { v = d - (i.room.finish || 0) - zr(an, i.room); cut = v < 0; thick = v > p.mat.maxLayer; }
       }
@@ -126,7 +126,7 @@ const MS = (() => {
     return h;
   }
   function heatRange(hv, an) {
-    if (S.hm === 'grind') return [0, Math.max(1, S.ab || 3)];
+    if (S.hm === 'grind') return [0, Math.max(1, abV())];
     if (S.hm === 'height') return [0, Math.max(1, an.diff || 1)];
     const vs = hv.filter(h => h.v != null && !h.cut).map(h => h.v);
     return [0, Math.max(S.p.mat.maxLayer, vs.length ? Math.max(...vs) : 1)];
@@ -706,9 +706,11 @@ const MS = (() => {
           return `<div class="kzcmp"><div class="kzc"><small>Mit allen Punkten</small><b>${m1 != null ? f1(m1, 0) : '–'} mm</b><span>Δ ${an.diff} mm · Ø ${f1(meanOf(an) || 0, 0)} mm</span><span>${f1(an.kg, 0)} kg</span></div><div class="kzc on"><small>Ohne die ${ol.length} auffälligen</small><b>${m2v != null ? f1(m2v, 0) : '–'} mm</b><span>Δ ${w.diff != null ? w.diff : '–'} mm · Ø ${f1(meanOf(w) || 0, 0)} mm</span><span>${f1(w.kg, 0)} kg</span></div></div><p class="muted ks">Nur zur Ansicht – ausgeschlossen wird nichts. Tippe einen Punkt an, um ihn auf der Karte nachzumessen, zu korrigieren oder auszuschließen.</p>`; })() + '<div class="fb-l">Weichen stark von ihren Nachbarn ab</div>' + ol.slice(0, 8).map(o => `<div class="rowx kgo" data-gopt="${o.i.pt.id}"><div class="l">${esc(o.i.pt.label)} · ${esc(o.i.room.name)}<small>${o.i.d} mm · Nachbarn ≈ ${Math.round(o.med)} mm · ${o.dev > 0 ? 'tiefer' : 'höher'} um ${Math.abs(Math.round(o.dev))} mm</small><small class="kwarn">Tippfehler, Fuge, Schwelle oder Laser verstellt?</small></div><span class="kgoa">Karte ›</span></div>`).join('')
           : '<p class="muted ks">Keine Punkte, die stark von ihren direkten Nachbarn abweichen (Grenze 15 mm).</p>') +
         '<button class="btn wide" data-k="ai">Messwerte & Heatmap teilen (für ChatGPT oder Claude)</button>'); }
-    { const g = grindPlan(an, S.ab || 3), hi = an.all.filter(i => i.d != null && !i.room.exclude).sort((x, y) => x.d - y.d).slice(0, 8);
-      if (g) h += sec('Höchste Punkte – lohnt sich Abtragen?', '', `<p class="muted ks">Schleifst oder fräst du die höchsten Stellen ab, wird die Ausgleichsschicht überall dünner. Wähle, wie viel du abtragen würdest:</p>
-        <div class="chips">${[2, 3, 5, 8, 10, 15].map(a => `<button class="chip ${(S.ab || 3) === a ? 'on' : ''}" data-ab="${a}">${a} mm</button>`).join('')}</div>
+    { const g = grindPlan(an, abV()), hi = an.all.filter(i => i.d != null && !i.room.exclude).sort((x, y) => x.d - y.d).slice(0, 8);
+      if (g) h += sec('Höchste Punkte – lohnt sich Abtragen?', '', `<p class="muted ks">Legst du die Zielhöhe tiefer, ragen die höchsten Stellen wie Berge heraus. Die schleifst oder fräst du ab – dafür wird die Ausgleichsschicht überall dünner.</p>
+        ${(() => { const t = grindTable(an); return `<div class="kgt"><div class="kgr kgh"><span>Ziel tiefer</span><span>schleifen</span><span>Fläche</span><span>max. Schicht</span><span>Säcke</span></div>` +
+          t.rows.map(r => `<button class="kgr${abV() === r.a ? ' on' : ''}${t.rec === r.a ? ' rec' : ''}" data-ab="${r.a || 0}"><span>${r.a ? r.a + ' mm' : 'heute'}</span><span>${r.g.pts.length ? r.g.pts.length + ' P. · ' + f1(r.g.depth, 0) + ' mm' : '–'}</span><span>${r.g.pts.length ? '≈ ' + f1(r.g.area, 1) + ' m²' : '–'}</span><span class="${r.g.maxNew <= p.mat.maxLayer ? 'tagok' : ''}">${f1(r.g.maxNew, 0)} mm</span><span>${r.g.bagsNew}</span></button>`).join('') +
+          `</div><p class="muted ks">Zeile antippen, um sie auf der Karte zu sehen.${t.rec ? ` <b style="color:var(--tx);font-weight:500">Empfehlung ${t.rec} mm:</b> größter Abtrag mit höchstens 1 m² Schleiffläche.` : ''} „schleifen“ = Anzahl Punkte und tiefste Schleifstelle; danach liegen überall noch ${f1(p.mat.minLayer, 0)} mm Masse. Fläche grob: jeder Punkt steht für sein Rasterfeld.</p>`; })()}
         <div class="kstats"><div><b>${g.pts.length}</b><small>Punkte abtragen${g.rooms.length ? ' (' + g.rooms.join(', ') + ')' : ''}</small></div><div><b>≈ ${f1(g.area, 1)}</b><small>m² Fläche</small></div>
           <div><b class="${g.maxNew <= p.mat.maxLayer ? 'tagok' : 'tagw'}">${f1(g.maxNow, 0)} → ${f1(g.maxNew, 0)}</b><small>mm nötige Schicht</small></div><div><b>−${f1(Math.max(0, g.kgNow - g.kgNew), 0)}</b><small>kg Masse${p.mat.price && p.mat.bag ? ' · ≈ −' + f1(Math.floor((g.kgNow - g.kgNew) * (1 + p.mat.reserve / 100) / p.mat.bag) * p.mat.price, 0) + ' €' : ''}</small></div></div>
         ${g.maxNow > p.mat.maxLayer && g.maxNew <= p.mat.maxLayer ? '<div class="kls ok">Mit diesem Abtrag passt die Schicht in die Maximalschicht deines Produkts.</div>' : ''}
@@ -954,7 +956,7 @@ const MS = (() => {
     const inner = mapSVG({heat: true, an, hv, noImg: true, vb: fb}).replace(/^<svg[^>]*>/, '').replace(/<\/svg>$/, '');
     S.hm = keep[0]; S.est = keep[1];
     const fs = Math.max(19, Math.round(w / 62)), h = Math.round(w * fb[3] / fb[2]), lw = Math.min(w * 0.55, 700), ly = y + fs * 1.5 + h + 16;
-    let s = pt(x, y + fs, mode === 'height' ? 'Bodenhöhe (mm über dem tiefsten Punkt)' : mode === 'grind' ? 'Abtrag bei ' + (S.ab || 3) + ' mm (mm abzutragen)' : 'Schichtdicke Ausgleichsmasse (mm)', fs * 1.15, {b: 1});
+    let s = pt(x, y + fs, mode === 'height' ? 'Bodenhöhe (mm über dem tiefsten Punkt)' : mode === 'grind' ? 'Abtrag bei ' + abV() + ' mm (mm abzutragen)' : 'Schichtdicke Ausgleichsmasse (mm)', fs * 1.15, {b: 1});
     s += `<svg x="${x}" y="${y + fs * 1.5}" width="${w}" height="${h}" viewBox="${fb.join(' ')}">${inner}</svg>`;
     s += `<defs><linearGradient id="pg${mode}">${(mode === 'grind' ? ['#e8b04b', '#eb4237'] : VIR).map((c, i, A) => `<stop offset="${i / (A.length - 1)}" stop-color="${c}"/>`).join('')}</linearGradient></defs><rect x="${x}" y="${ly}" width="${lw}" height="${fs * 0.9}" fill="url(#pg${mode})"/>`;
     for (let i = 0; i <= 5; i++) s += pt(x + lw * i / 5, ly + fs * 2.1, String(Math.round(lo + (hi - lo) * i / 5)), fs * 0.85, {a: 'middle', c: '#333'});
@@ -975,7 +977,16 @@ const MS = (() => {
       const its = ly.filter(i => i.room === o.room); if (!its.length) return;
       kg += its.reduce((t, i) => t + Math.max(ml, i.layer - a), 0) / its.length * o.area * p.mat.cons; });
     const areaPerPt = pts.reduce((t, o) => { const g = KM.cellOf(p, o.i.pt) / 1000; return t + g * g; }, 0);
-    return {pts, maxNow, maxNew: maxNow - a, kgNow: an.kg, kgNew: kg, area: areaPerPt, rooms: [...new Set(pts.map(o => o.i.room.code))]};
+    const bags = k => p.mat.bag > 0 ? Math.ceil(k * (1 + (p.mat.reserve || 0) / 100) / p.mat.bag - 1e-9) : 0;
+    return {pts, maxNow, maxNew: maxNow - a, kgNow: an.kg, kgNew: kg, bagsNow: bags(an.kg), bagsNew: bags(kg), area: areaPerPt, depth: pts.length ? pts[0].depth : 0, rooms: [...new Set(pts.map(o => o.i.room.code))]};
+  }
+  const AB = [0, 5, 10, 15, 20, 25, 30];
+  const abV = () => S.ab == null ? 3 : S.ab;
+  /* Abtrag-Kurve: für mehrere Tiefen auf einen Blick; Empfehlung = größter Abtrag mit höchstens 1 m² Schleiffläche */
+  function grindTable(an) {
+    const rows = AB.map(a => ({a, g: grindPlan(an, a)})).filter(r => r.g);
+    let rec = null; rows.forEach(r => { if (r.a && r.g.pts.length && r.g.area <= 1.0) rec = r.a; });
+    return {rows, rec};
   }
   /* Auffällige Werte: weichen deutlich vom Median ihrer Nachbarn im selben Raum ab */
   function outliers(an, lim) {
@@ -1075,7 +1086,7 @@ const MS = (() => {
   }
   /* Seite 2: Höchste Punkte & Abtrag */
   function printSVG2(fmt) {
-    const p = S.p, an = KM.analyze(p), [W, H] = A4[fmt], M = fmt === 'port' ? 90 : 80, a = S.ab || 3, g = grindPlan(an, a);
+    const p = S.p, an = KM.analyze(p), [W, H] = A4[fmt], M = fmt === 'port' ? 90 : 80, a = abV(), g = grindPlan(an, a);
     let s = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><style>${PCSS}</style><rect width="${W}" height="${H}" fill="#fff"/>`;
     s += pt(M, M + 38, 'Höchste Punkte & Abtrag – ' + p.name, 48, {b: 1}) + pt(M, M + 80, 'Was bringt es, die höchsten Stellen um ' + a + ' mm abzuschleifen oder abzufräsen?', 22, {c: '#555'});
     const top = M + 112, port = fmt === 'port', mw = port ? W - 2 * M : 1300;
@@ -1086,10 +1097,17 @@ const MS = (() => {
         [f1(g.maxNow, 0) + ' → ' + f1(g.maxNew, 0) + ' mm', 'nötige Schicht'], ['−' + f1(Math.max(0, g.kgNow - g.kgNew), 0) + ' kg', 'Masse' + (p.mat.price && p.mat.bag ? ' · ≈ −' + f1(Math.floor((g.kgNow - g.kgNew) * (1 + p.mat.reserve / 100) / p.mat.bag) * p.mat.price, 0) + ' €' : '')]];
       const cols = 2, cw = w / cols;
       it.forEach((v, i) => { const cx = x + (i % cols) * cw, cy = y + Math.floor(i / cols) * 100; s += pt(cx, cy + 44, v[0], 38, {b: 1, c: i === 2 ? (g.maxNew <= p.mat.maxLayer ? '#2e8b3e' : '#c0392b') : '#111'}) + pt(cx, cy + 76, v[1], 21, {c: '#555'}); });
-      y += 230;
+      y += 250;
     }
+    { const t = grindTable(an), cx = [0, 0.2, 0.47, 0.66, 0.86].map(f => x + f * w), hd = ['Ziel tiefer', 'schleifen', 'Fläche', 'max. Schicht', 'Säcke'];
+      s += pt(x, y, 'Abtrag-Tiefen im Vergleich', 30, {b: 1}); y += 44;
+      hd.forEach((t2, i) => s += pt(cx[i], y, t2, 20, {b: 1, c: '#333'})); y += 10; s += `<line x1="${x}" y1="${y}" x2="${x + w}" y2="${y}" stroke="#111" stroke-width="2"/>`;
+      t.rows.forEach((r, k) => { y += 36; if (r.a === a) s += `<rect x="${x}" y="${y - 26}" width="${w}" height="36" fill="#fff3d6"/>`; else if (k % 2) s += `<rect x="${x}" y="${y - 26}" width="${w}" height="36" fill="#f4f4f4"/>`;
+        const v = [r.a ? r.a + ' mm' + (t.rec === r.a ? ' ★' : '') : 'heute', r.g.pts.length ? r.g.pts.length + ' P. · bis ' + f1(r.g.depth, 0) + ' mm' : '–', r.g.pts.length ? '≈ ' + f1(r.g.area, 1) + ' m²' : '–', f1(r.g.maxNew, 0) + ' mm', String(r.g.bagsNew)];
+        v.forEach((t2, i) => s += pt(cx[i], y, t2, 20, {c: i === 3 && r.g.maxNew > p.mat.maxLayer ? '#c0392b' : '#111'})); });
+      y += 30; if (t.rec) { s += pt(x, y, '★ Empfehlung: größter Abtrag mit höchstens 1 m² Schleiffläche', 19, {c: '#555'}); y += 20; } y += 40; }
     s += pt(x, y, 'Die höchsten Punkte', 30, {b: 1}); y += 14;
-    const hi = an.all.filter(i => i.d != null && !i.room.exclude).sort((q, r) => q.d - r.d).slice(0, port ? 14 : 18);
+    const hi = an.all.filter(i => i.d != null && !i.room.exclude).sort((q, r) => q.d - r.d).slice(0, port ? 10 : 8);
     hi.forEach((i, k) => { y += 40; if (k % 2) s += `<rect x="${x}" y="${y - 28}" width="${w}" height="40" fill="#f4f4f4"/>`;
       s += pt(x + 8, y, (k + 1) + '. ' + i.pt.label + ' · ' + i.room.name, 22) + pt(x + w * 0.72, y, i.d - an.minD === 0 ? 'höchster' : '+' + (i.d - an.minD) + ' mm', 22, {a: 'end', c: '#555'}) + pt(x + w - 8, y, i.d + ' mm', 22, {a: 'end', b: 1}); });
     s += pt(M, H - 40, 'LaserWerk ' + VER + ' · Messwert = Abstand Boden → Laserlinie (kleiner = höher). Abtrag nur nach Prüfung von Leitungen und Abdichtung im Boden.', 19, {c: '#777'});
@@ -1132,7 +1150,7 @@ const MS = (() => {
   }
   async function makePdf(fmt) {
     const pt2 = fmt === 'port' ? [595.28, 841.89] : [841.89, 595.28], pages = [];
-    const svgs = [printSVG(fmt)]; if (S.pdfAb !== false && grindPlan(KM.analyze(S.p), S.ab || 3)) svgs.push(printSVG2(fmt));
+    const svgs = [printSVG(fmt)]; if (S.pdfAb !== false && grindPlan(KM.analyze(S.p), abV())) svgs.push(printSVG2(fmt));
     for (const sv of svgs) { const j = await svgToJpeg(sv, 1); pages.push({url: j.url, w: j.w, h: j.h, ptW: pt2[0], ptH: pt2[1]}); }
     return {name: 'laserwerk-' + slug() + '-' + stamp() + '-' + (fmt === 'port' ? 'hochformat' : 'querformat') + '.pdf', mime: 'application/pdf', data: jpegPdf(pages), b64: true};
   }
@@ -1140,7 +1158,7 @@ const MS = (() => {
     const el = $('#pdfPrev'); if (!el) return;
     const fmt = S.pdfFmt || 'land';
     try { const j = await svgToJpeg(printSVG(fmt), 0.42); let im = `<img src="${j.url}" alt="Vorschau Seite 1" class="${fmt}">`;
-      if (S.pdfAb !== false && grindPlan(KM.analyze(S.p), S.ab || 3)) { const j2 = await svgToJpeg(printSVG2(fmt), 0.42); im += `<img src="${j2.url}" alt="Vorschau Seite 2" class="${fmt}">`; }
+      if (S.pdfAb !== false && grindPlan(KM.analyze(S.p), abV())) { const j2 = await svgToJpeg(printSVG2(fmt), 0.42); im += `<img src="${j2.url}" alt="Vorschau Seite 2" class="${fmt}">`; }
       if ($('#pdfPrev')) $('#pdfPrev').innerHTML = im; }
     catch (e) { el.textContent = 'Vorschau nicht möglich'; }
   }
@@ -1157,7 +1175,7 @@ const MS = (() => {
   function rExp(an) {
     const fmt = S.pdfFmt || 'land';
     let h = sec('PDF zum Ausdrucken', 'A4', `<p class="muted ks">Seite 1: Heatmap Schichtdicke und Bodenhöhe, nötige Schichtdicke (grün/rot), Kennzahlen, Raumtabelle, Material und Kosten. Seite 2 (optional): höchste Punkte und Abtrag – die Abtragtiefe stellst du unter Auswerten ein. Heller Druck-Look, spart Tinte.</p>
-      <div class="chips"><button class="chip ${fmt === 'land' ? 'on' : ''}" data-pdf="land">Querformat · empfohlen</button><button class="chip ${fmt === 'port' ? 'on' : ''}" data-pdf="port">Hochformat</button><button class="chip ${S.pdfAb !== false ? 'on' : ''}" data-k="pdfAb">+ Seite Abtrag (${S.ab || 3} mm)</button></div>
+      <div class="chips"><button class="chip ${fmt === 'land' ? 'on' : ''}" data-pdf="land">Querformat · empfohlen</button><button class="chip ${fmt === 'port' ? 'on' : ''}" data-pdf="port">Hochformat</button><button class="chip ${S.pdfAb !== false ? 'on' : ''}" data-k="pdfAb">+ Seite Abtrag (${abV()} mm)</button></div>
       <div class="pdfprev" id="pdfPrev"><span class="muted ks">Vorschau wird erstellt …</span></div>
       <div class="big-row"><button class="btn solid" data-k="pdfSave">PDF speichern</button><button class="btn" data-k="pdfShare">Teilen / Drucken</button></div>`);
     h += sec('An ChatGPT oder Claude übergeben', '', `<p class="muted ks">Teilt den Bericht (Methode, Ergebnis, Räume, alle Messwerte), beide Heatmaps als Bild und die CSV in einem Rutsch – z. B. direkt in den Chat.</p><button class="btn solid wide big" data-k="ai">Alles teilen</button><button class="btn wide" data-k="repText">Nur Bericht als Text teilen</button>`);

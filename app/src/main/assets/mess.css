@@ -254,3 +254,10 @@ body.mmode #toast{bottom:auto;top:calc(var(--toph) + 96px)}
 .kgo{cursor:pointer}.kgoa{font-size:12.5px;color:var(--tx);border:1px solid var(--line2);border-radius:999px;padding:5px 11px;white-space:nowrap;align-self:center}
 .kback{justify-content:space-between}.kback span{color:var(--warm)}
 .pdfprev img+img{margin-top:10px}
+/* 3.0 Abtrag-Tabelle */
+.kgt{margin:12px 0 4px;border-top:1px solid var(--line)}
+.kgr{display:grid;grid-template-columns:1.05fr 1.25fr 1fr 1.05fr .7fr;gap:6px;width:100%;text-align:left;padding:11px 4px;border-bottom:1px solid var(--line);font-size:13px;color:var(--tx2);align-items:center}
+.kgr span:last-child,.kgr span:nth-child(4){text-align:right}
+.kgr.kgh{font-size:10.5px;color:var(--mu);letter-spacing:.04em;padding:8px 4px}
+.kgr.on{background:var(--sel-bg);color:var(--sel-tx);border-radius:10px}.kgr.on .tagok{color:#2e8b3e}
+.kgr.rec span:first-child:after{content:" ★";color:var(--warm)}

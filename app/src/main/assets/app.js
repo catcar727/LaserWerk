@@ -4,7 +4,7 @@
 const N = window.N || null;
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const esc = t => String(t == null ? '' : t).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
-const VER = N ? N.version() : '2.9';
+const VER = N ? N.version() : '3.0';
 const APP = 'LaserWerk', UPD_REPO = 'catcar727/laserwerk';
 const UPD_URL = 'https://raw.githubusercontent.com/' + UPD_REPO + '/main/latest.json';
 const LS = {
@@ -856,6 +856,7 @@ const INTRO = [
   {art: 'feedback', t: 'Feedback & Updates', p: 'Feedback mit Vorauswahl findest du in den Einstellungen. Neue Versionen findet LaserWerk bei jedem Öffnen selbst.'}
 ];
 const NEWS = [
+  {v: '3.0', art: 'tilt', t: 'Berge abschleifen', p: 'Auswerten → „Höchste Punkte“: eine Tabelle zeigt für 5 bis 30 mm tiefere Zielhöhe, wie viele Punkte herausragen, wie tief und wie viel Fläche du schleifen müsstest – und wie dick die Schicht und wie viele Säcke es dann noch sind. Die Empfehlung ★ ist der größte Abtrag mit höchstens 1 m² Schleiffläche. Zeile antippen, um sie auf der Karte zu sehen. Auch im PDF auf Seite 2.'},
   {v: '2.9', art: 'grid', t: 'Ziel je Raum', p: 'Auswerten oder Material → Zielhöhe: „Gemeinsame Höhe“ oder „Ziel je Raum“. Je Raum wird jeder Raum für sich eben – Räume, die ohne Schwelle ineinander übergehen müssen, verbindest du. Beide Varianten stehen mit Schichtdicke, Kilo und Säcken direkt nebeneinander.'},
   {v: '2.9', art: 'tilt', t: 'Ausreißer finden', p: 'Die Plausibilität zeigt Punkte, die stark von ihren Nachbarn abweichen, und rechnet vor, wie dick die Schicht ohne sie wäre. Ein Tipp auf „Karte ›“ bringt dich direkt zum Punkt – nachmessen, korrigieren oder ausschließen, dann mit einem Tipp zurück.'},
   {v: '2.9', art: 'scene', t: 'Material unten in der Leiste', p: 'Material hat jetzt einen festen Platz unten – mit Produkt-Vorlagen (dünn, Standard, dick, Fließestrich) und einem Hinweis, was zu tun ist, wenn die Schicht dicker wird als dein Produkt erlaubt. Feedback findest du ganz oben in den Einstellungen.'},

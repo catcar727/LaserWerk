@@ -1,4 +1,4 @@
-{"app":"LaserWerk","package":"de.hitzler.laserwerk","version":"2.9","versionCode":24,
- "url":"https://raw.githubusercontent.com/catcar727/LaserWerk/main/apk/laserwerk-2.9-release.apk",
- "size":361857,"sha256":"9cb4af56bf6a45b2db5e470554751703c679ecb21512846eab8ab2f5f4fcf73f","date":"2026-12-12",
- "notes":"Ziel je Raum oder gemeinsame Höhe mit direktem Vergleich, Ausreißer antippen und auf der Karte prüfen, Material unten in der Leiste mit Produkt-Vorlagen und Hinweis bei zu dicker Schicht, PDF-Seite Abtrag, Musiktitel unter ♪. Feedback jetzt in den Einstellungen."}
+{"app":"LaserWerk","package":"de.hitzler.laserwerk","version":"3.0","versionCode":25,
+ "url":"https://raw.githubusercontent.com/catcar727/LaserWerk/main/apk/laserwerk-3.0-release.apk",
+ "size":365953,"sha256":"631f40f5ed82108fd58edcd9eda640ef36ca39dc9b2c1115d34dfca91434b600","date":"2026-12-12",
+ "notes":"Berge abschleifen: Tabelle mit 5–30 mm tieferer Zielhöhe – Schleifpunkte, Schleiftiefe, Fläche, max. Schicht und Säcke auf einen Blick, mit Empfehlung. Auch im PDF. Dazu alles aus 2.9: Ziel je Raum, Ausreißer prüfen, Material-Leiste, Vorlagen, Musiktitel."}
