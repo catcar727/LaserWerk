@@ -1,4 +1,4 @@
-{"app":"LaserWerk","package":"de.hitzler.laserwerk","version":"2.6","versionCode":21,
- "url":"https://raw.githubusercontent.com/catcar727/LaserWerk/main/apk/laserwerk-2.6-release.apk",
- "size":349569,"sha256":"c1b040a94be4419dc521b2e80477e23f93341d8dda3fb3f262b8ad85e11de919","date":"2026-12-12",
- "notes":"Nötige Schichtdicke groß in der Auswertung, grün/rot je nach Maximalschicht des Produkts. Punkte einzeln antippen und gesammelt ausschließen (⋯ → Punkte ausschließen)."}
+{"app":"LaserWerk","package":"de.hitzler.laserwerk","version":"2.7","versionCode":22,
+ "url":"https://raw.githubusercontent.com/catcar727/LaserWerk/main/apk/laserwerk-2.7-release.apk",
+ "size":353665,"sha256":"3c7f77f284b24686714e58d24f2ff7799ea2a85003fb3dea282c38338e175b15","date":"2026-12-12",
+ "notes":"PDF zum Ausdrucken: eine A4-Seite mit beiden Heatmaps, nötiger Schichtdicke (grün/rot), Kennzahlen, Raumtabelle, Material und Kosten. Quer- oder Hochformat mit Vorschau, speichern oder teilen/drucken."}

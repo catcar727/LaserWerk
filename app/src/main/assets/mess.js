@@ -655,7 +655,7 @@ const MS = (() => {
       <div class="rowx"><div class="l">▲ Höchster Bodenpunkt<small>${esc(an.highest.pt.label)} · ${esc(an.highest.room.name)}</small></div><span>${an.minD} mm</span></div>
       <div class="rowx"><div class="l">▼ Tiefster Bodenpunkt<small>${esc(an.lowest.pt.label)} · ${esc(an.lowest.room.name)}</small></div><span>${an.maxD} mm</span></div>`;
     const hv = heatValues(an);
-    h += sec('Heatmap', '', `<div class="chips"><button class="chip ${S.hm === 'height' ? 'on' : ''}" data-hm="height">Bodenhöhe</button><button class="chip ${S.hm === 'layer' ? 'on' : ''}" data-hm="layer">Schichtdicke</button><button class="chip ${S.est ? 'on' : ''}" data-k="est">Lücken schätzen</button></div>
+    h += sec('Heatmap', '', `<div class="chips"><button class="chip ${S.hm === 'height' ? 'on' : ''}" data-hm="height">Bodenhöhe</button><button class="chip ${S.hm === 'layer' ? 'on' : ''}" data-hm="layer">Schichtdicke</button><button class="chip ${S.est ? 'on' : ''}" data-k="est">Lücken schätzen</button><button class="chip" data-k="toPdf">PDF ›</button></div>
       <div class="kmapw heat" id="kHeat">${mapSVG({heat: true, an, hv, noImg: true})}</div><div id="kHtip" class="muted ks">Feld antippen für Details.</div>${legend(hv, an)}`);
     h += sec('Je Raum', '', an.rooms.filter(o => o.n).map(o => `<div class="rowx"><div class="l">${esc(o.room.code)} · ${esc(o.room.name)}<small>${o.measured}/${o.n} gemessen${o.minD != null ? ' · ' + o.minD + '–' + o.maxD + ' mm (Δ ' + (o.maxD - o.minD) + ')' : ''}${o.meanLayer != null ? ' · Ø Schicht ' + f1(o.meanLayer, 1) + ' mm' : ''}${o.cutCount ? ' · <span class="tagw">' + o.cutCount + '× Abtrag</span>' : ''}${o.thickCount ? ' · <span class="tagw">' + o.thickCount + '× zu dick</span>' : ''}${o.room.level ? '' : ' · nicht nivelliert'}</small></div></div>`).join(''));
     h += sec('Ziel & Schicht', '', `<div class="f2"><div><label>Mindestschicht (mm)</label><input class="inp" data-mat="minLayer" inputmode="decimal" value="${f1(p.mat.minLayer, 1)}"></div><div><label>Max. Schicht Produkt (mm)</label><input class="inp" data-mat="maxLayer" inputmode="decimal" value="${f1(p.mat.maxLayer, 1)}"></div></div>
@@ -877,8 +877,176 @@ const MS = (() => {
   }
   const stamp = () => new Date().toISOString().slice(0, 10);
   const slug = () => S.p.name.replace(/[^A-Za-z0-9äöüÄÖÜß]+/g, '-').replace(/[äöüÄÖÜß]/g, c => ({ä: 'ae', ö: 'oe', ü: 'ue', Ä: 'Ae', Ö: 'Oe', Ü: 'Ue', ß: 'ss'}[c])).replace(/^-|-$/g, '') || 'Messung';
+  /* ================= PDF zum Ausdrucken =================
+     Seite als SVG (A4, 200 dpi, heller Druck-Look) → JPEG über Canvas → kleines PDF mit eingebettetem Bild */
+  const PDPI = 200, A4 = {port: [1654, 2339], land: [2339, 1654]};
+  const PFONT = "Helvetica, Arial, sans-serif";
+  const PCSS = `.kz{fill:none;stroke:none}.kzo{fill:none;stroke:#111;stroke-width:34}.kex{fill:url(#hatch);stroke:#888;stroke-width:16}.kwall{stroke:#c0392b;stroke-width:80}
+    .kn{fill:#111;font:700 230px ${PFONT};text-anchor:middle;paint-order:stroke;stroke:#fff;stroke-width:50}
+    .mk circle{fill:none;stroke:#000;stroke-width:46}.mk text{fill:#000;font:700 180px ${PFONT};text-anchor:middle;paint-order:stroke;stroke:#fff;stroke-width:46}
+    .hc{stroke:#fff;stroke-width:10}.hc[fill="#262626"]{fill:#e9e9e9}`;
+  const pt = (x, y, s, size, o) => { o = o || {}; return `<text x="${x}" y="${y}" font-family="${PFONT}" font-size="${size}" fill="${o.c || '#111'}"${o.b ? ' font-weight="700"' : o.l ? ' font-weight="300"' : ''}${o.a ? ' text-anchor="' + o.a + '"' : ''}>${esc(s)}</text>`; };
+  function heatBlock(mode, x, y, w, an) {
+    const p = S.p, keep = [S.hm, S.est]; S.hm = mode; S.est = false;
+    const hv = heatValues(an), [lo, hi] = heatRange(hv, an), fb = fullBox(p); fb[1] -= 260; fb[3] += 260;
+    const inner = mapSVG({heat: true, an, hv, noImg: true, vb: fb}).replace(/^<svg[^>]*>/, '').replace(/<\/svg>$/, '');
+    S.hm = keep[0]; S.est = keep[1];
+    const fs = Math.max(19, Math.round(w / 62)), h = Math.round(w * fb[3] / fb[2]), lw = Math.min(w * 0.55, 700), ly = y + fs * 1.5 + h + 16;
+    let s = pt(x, y + fs, mode === 'height' ? 'Bodenhöhe (mm über dem tiefsten Punkt)' : 'Schichtdicke Ausgleichsmasse (mm)', fs * 1.15, {b: 1});
+    s += `<svg x="${x}" y="${y + fs * 1.5}" width="${w}" height="${h}" viewBox="${fb.join(' ')}">${inner}</svg>`;
+    s += `<defs><linearGradient id="pg${mode}">${VIR.map((c, i) => `<stop offset="${i / (VIR.length - 1)}" stop-color="${c}"/>`).join('')}</linearGradient></defs><rect x="${x}" y="${ly}" width="${lw}" height="${fs * 0.9}" fill="url(#pg${mode})"/>`;
+    for (let i = 0; i <= 5; i++) s += pt(x + lw * i / 5, ly + fs * 2.1, String(Math.round(lo + (hi - lo) * i / 5)), fs * 0.85, {a: 'middle', c: '#333'});
+    let kx = x + lw + 30; const key = (col, t, st) => { const r = `<rect x="${kx}" y="${ly}" width="${fs}" height="${fs * 0.9}" fill="${col}"${st ? ' stroke="' + st + '" stroke-width="4"' : ''}/>` + pt(kx + fs * 1.3, ly + fs * 0.8, t, fs * 0.85, {c: '#333'}); kx += fs * 1.5 + t.length * fs * 0.5; return r; };
+    s += key('#e9e9e9', 'nicht gemessen');
+    if (mode === 'layer') { s += key('#e5674f', 'Abtrag nötig'); s += key('#fff', 'über Max.', '#e8b04b'); }
+    return {s, h: ly + fs * 2.4 - y};
+  }
+  function needInfo(an) {
+    const p = S.p, ly = an.all.filter(i => i.layer != null); if (!ly.length) return null;
+    const mx = ly.reduce((a, b) => b.layer > a.layer ? b : a);
+    return {max: mx.layer, at: mx.pt.label, mean: ly.reduce((t, i) => t + Math.max(0, i.layer), 0) / ly.length, ok: mx.layer <= p.mat.maxLayer, cut: ly.filter(i => i.cut).length};
+  }
+  function needBox(x, y, w, h, an) {
+    const p = S.p, n = needInfo(an);
+    if (!n) return `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="18" fill="#f3f3f3"/>` + pt(x + 28, y + h / 2 + 10, 'Noch keine auswertbaren Messwerte', 30);
+    const col = n.ok ? '#2e8b3e' : '#c0392b', bg = n.ok ? '#e7f5e9' : '#fbe9e6', big = Math.min(h - 150, w * 0.1, 110);
+    return `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="18" fill="${bg}" stroke="${col}" stroke-width="5"/>` +
+      pt(x + 28, y + 42, 'Nötige Schichtdicke, um alles auszugleichen', 26, {c: '#333'}) +
+      pt(x + 28, y + 42 + big * 1.05, f1(n.max, 0) + ' mm', big, {c: col, b: 1}) +
+      pt(x + 28, y + h - 58, `tiefste Stelle ${n.at} · Ø ${f1(n.mean, 0)} mm · dünnste Stelle ${f1(p.mat.minLayer, 0)} mm`, 23, {c: '#333'}) +
+      pt(x + 28, y + h - 22, (n.ok ? '✓ passt – Maximalschicht ' : '✕ zu dick – Maximalschicht ') + f1(p.mat.maxLayer, 0) + ' mm' + (n.cut ? ' · ' + n.cut + ' Punkte abtragen' : ''), 23, {c: col, b: 1});
+  }
+  function statsRow(x, y, w, an, cols) {
+    const items = [[an.diff != null ? an.diff + ' mm' : '–', 'Höhenunterschied'], [an.z != null ? Math.round(an.z) + ' mm' : '–', 'Zielabstand zur Laserlinie'],
+      [Math.round(an.coverage * 100) + ' %', 'gemessen' + (an.coarse ? ' (grobe Übersicht)' : '')], [an.highest ? an.highest.pt.label + ' / ' + an.lowest.pt.label : '–', 'höchster / tiefster Punkt']];
+    cols = cols || 4; const cw = w / cols; let s = '';
+    items.forEach((it, i) => { const cx = x + (i % cols) * cw, cy = y + Math.floor(i / cols) * 100; s += pt(cx, cy + 44, it[0], 40, {l: 1}) + pt(cx, cy + 78, it[1], 21, {c: '#555'}); });
+    return s;
+  }
+  function roomTable(x, y, w, an, fs) {
+    fs = fs || 22; const rh = fs * 1.85;
+    const cols = [['Raum', 0.34, 'start'], ['m²', 0.1, 'end'], ['gem.', 0.11, 'end'], ['Δ mm', 0.11, 'end'], ['Ø Schicht', 0.13, 'end'], ['max', 0.09, 'end'], ['kg', 0.12, 'end']];
+    let s = '', cx = x; const xs = cols.map(c => { const r = c[2] === 'end' ? cx + c[1] * w - 6 : cx; cx += c[1] * w; return r; });
+    cols.forEach((c, i) => s += pt(xs[i], y + fs, c[0], fs * 0.9, {b: 1, a: c[2], c: '#333'}));
+    s += `<line x1="${x}" y1="${y + fs * 1.4}" x2="${x + w}" y2="${y + fs * 1.4}" stroke="#111" stroke-width="2"/>`;
+    let yy = y + fs * 1.4;
+    an.rooms.forEach((o, k) => {
+      yy += rh; const r = o.room, off = r.exclude || r.measure === false || !r.level;
+      if (k % 2) s += `<rect x="${x}" y="${yy - rh + 6}" width="${w}" height="${rh}" fill="#f4f4f4"/>`;
+      const name = r.code + ' ' + (r.name.length > 16 ? r.name.slice(0, 15) + '…' : r.name) + (r.exclude ? ' (ausgeschl.)' : !r.level ? ' (ohne Niv.)' : '');
+      const v = [name, f1(o.area, 1), o.measured + '/' + o.n, o.minD != null ? String(o.maxD - o.minD) : '–', o.meanLayer != null ? f1(o.meanLayer, 1) : '–', o.maxLayer != null ? f1(o.maxLayer, 0) : '–', o.kg != null ? f1(o.kg, 0) : '–'];
+      v.forEach((t, i) => s += pt(xs[i], yy, t, fs, {a: cols[i][2], c: off ? '#999' : (i === 5 && o.maxLayer > S.p.mat.maxLayer ? '#c0392b' : '#111')}));
+    });
+    return {s, h: yy - y + 12};
+  }
+  function matBox(x, y, w, an) {
+    const p = S.p, m = p.mat, L = [];
+    L.push(['Produkt', m.product || '–']);
+    L.push(['Verbrauch', f1(m.cons, 2) + ' kg/m²/mm']);
+    L.push(['Masse', f1(an.kg, 0) + ' kg · mit ' + f1(m.reserve, 0) + ' % Reserve ' + f1(an.kgRes, 0) + ' kg']);
+    L.push(['Säcke', an.bags + ' × ' + f1(m.bag, 0) + ' kg']);
+    L.push(['Preis je Sack', m.price ? f1(m.price, 2) + ' €' : '–']);
+    let s = pt(x, y + 30, 'Material & Kosten', 30, {b: 1}), yy = y + 40;
+    L.forEach(l => { yy += 38; s += pt(x, yy, l[0], 23, {c: '#555'}) + pt(x + w, yy, l[1], 23, {a: 'end'}); });
+    yy += 18; s += `<line x1="${x}" y1="${yy}" x2="${x + w}" y2="${yy}" stroke="#111" stroke-width="2"/>`;
+    yy += 50; s += pt(x, yy, 'Kosten gesamt', 28, {b: 1}) + pt(x + w, yy, m.price ? f1(an.cost, 2) + ' €' : '–', 40, {a: 'end', b: 1});
+    if (!an.final) { yy += 38; s += pt(x, yy, 'Vorläufig: ' + Math.round(an.coverage * 100) + ' % gemessen' + (an.coarse ? ', grobe Übersicht' : '') + (an.locked.length ? ', Kontrollpunkt fehlt' : ''), 21, {c: '#b36b00'}); }
+    return {s, h: yy - y + 10};
+  }
+  function printSVG(fmt) {
+    const p = S.p, an = KM.analyze(p), [W, H] = A4[fmt], M = fmt === 'port' ? 90 : 80;
+    let s = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><style>${PCSS}</style><rect width="${W}" height="${H}" fill="#fff"/>`;
+    const sub = new Date().toLocaleString('de-DE', {day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit'}) + ' · ' +
+      (KM.gridMode(p) === 'room' ? 'Übersicht ca. ' + p.grid.perRoom + ' Punkte/Raum' : KM.gridMode(p) === 'free' ? 'freie Punkte' : 'Raster ' + p.grid.g / 10 + ' cm') +
+      ' · ' + an.all.filter(i => i.d != null).length + ' Messwerte · Messwert = Abstand Boden → Laserlinie';
+    s += pt(M, M + 38, 'Bodenvermessung – ' + p.name + (p.demo ? ' (DEMO)' : ''), 48, {b: 1}) + pt(M, M + 80, sub, 22, {c: '#555'});
+    const top = M + 112;
+    if (fmt === 'port') {
+      const cw = W - 2 * M;
+      s += needBox(M, top, cw, 230, an);
+      s += statsRow(M, top + 240, cw, an, 4);
+      const hl = heatBlock('layer', M, top + 350, cw * 0.96, an); s += hl.s;
+      let y2 = top + 350 + hl.h + 22;
+      const lw = cw * 0.56, rx = M + lw + 40, rw = cw - lw - 40;
+      const t = roomTable(M, y2, lw, an, 20); s += t.s;
+      s += matBox(M, y2 + t.h + 12, lw, an).s;
+      s += heatBlock('height', rx, y2, rw, an).s;
+    } else {
+      const lw = 1360, rx = M + lw + 60, rw = W - M - rx;
+      const hl = heatBlock('layer', M, top, lw, an); s += hl.s;
+      const y2 = top + hl.h + 24, hw = 600;
+      const hh = heatBlock('height', M, y2, hw, an); s += hh.s;
+      const mb = matBox(M + hw + 60, y2 + 10, lw - hw - 60, an); s += mb.s;
+      s += needBox(rx, top, rw, 230, an);
+      s += statsRow(rx, top + 250, rw, an, 2);
+      const t = roomTable(rx, top + 470, rw, an, 20); s += t.s;
+    }
+    s += pt(M, H - 40, 'LaserWerk ' + VER + ' · Ausgleichsmasse: Herstellerangaben zu Mindest-/Maximalschicht, Gefälle, Rand- und Bewegungsfugen beachten.', 19, {c: '#777'});
+    return s + '</svg>';
+  }
+  function svgToJpeg(svg, scale) {
+    return new Promise((res, rej) => {
+      const img = new Image();
+      img.onload = () => { try { const c = document.createElement('canvas'); c.width = Math.round(img.width * (scale || 1)); c.height = Math.round(img.height * (scale || 1));
+        const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
+        res({url: c.toDataURL('image/jpeg', 0.9), w: c.width, h: c.height}); } catch (e) { rej(e); } };
+      img.onerror = rej;
+      img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+    });
+  }
+  /* minimales PDF: eine Seite je Bild (A4), JPEG direkt eingebettet */
+  function jpegPdf(pages) {
+    const enc = s => { const a = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) a[i] = s.charCodeAt(i) & 255; return a; };
+    const parts = [], offs = []; let len = 0;
+    const add = x => { const a = typeof x === 'string' ? enc(x) : x; parts.push(a); len += a.length; };
+    const obj = (n, body) => { offs[n] = len; add(n + ' 0 obj\n'); body(); add('\nendobj\n'); };
+    add('%PDF-1.4\n%\xE2\xE3\xCF\xD3\n');
+    const n = pages.length, kids = pages.map((_, i) => (3 + i * 3) + ' 0 R').join(' ');
+    obj(1, () => add('<< /Type /Catalog /Pages 2 0 R >>'));
+    obj(2, () => add(`<< /Type /Pages /Kids [${kids}] /Count ${n} >>`));
+    pages.forEach((pg, i) => {
+      const po = 3 + i * 3, co = po + 1, io = po + 2;
+      const bin = atob(pg.url.split(',')[1]), img = enc(bin);
+      const cs = `q ${pg.ptW} 0 0 ${pg.ptH} 0 0 cm /Im0 Do Q`;
+      obj(po, () => add(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pg.ptW} ${pg.ptH}] /Resources << /XObject << /Im0 ${io} 0 R >> >> /Contents ${co} 0 R >>`));
+      obj(co, () => { add(`<< /Length ${cs.length} >>\nstream\n`); add(cs); add('\nendstream'); });
+      obj(io, () => { add(`<< /Type /XObject /Subtype /Image /Width ${pg.w} /Height ${pg.h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${img.length} >>\nstream\n`); add(img); add('\nendstream'); });
+    });
+    const xref = len, total = 3 + n * 3;
+    let x = `xref\n0 ${total}\n0000000000 65535 f \n`; for (let i = 1; i < total; i++) x += String(offs[i]).padStart(10, '0') + ' 00000 n \n';
+    add(x + `trailer\n<< /Size ${total} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`);
+    const all = new Uint8Array(len); let o = 0; parts.forEach(a => { all.set(a, o); o += a.length; });
+    let b = ''; for (let i = 0; i < all.length; i += 0x8000) b += String.fromCharCode.apply(null, all.subarray(i, i + 0x8000));
+    return btoa(b);
+  }
+  async function makePdf(fmt) {
+    const j = await svgToJpeg(printSVG(fmt), 1);
+    const pt2 = fmt === 'port' ? [595.28, 841.89] : [841.89, 595.28];
+    return {name: 'laserwerk-' + slug() + '-' + stamp() + '-' + (fmt === 'port' ? 'hochformat' : 'querformat') + '.pdf', mime: 'application/pdf', data: jpegPdf([{url: j.url, w: j.w, h: j.h, ptW: pt2[0], ptH: pt2[1]}]), b64: true};
+  }
+  async function pdfPreview() {
+    const el = $('#pdfPrev'); if (!el) return;
+    const fmt = S.pdfFmt || 'land';
+    try { const j = await svgToJpeg(printSVG(fmt), 0.42); if ($('#pdfPrev')) $('#pdfPrev').innerHTML = `<img src="${j.url}" alt="Vorschau" class="${fmt}">`; }
+    catch (e) { el.textContent = 'Vorschau nicht möglich'; }
+  }
+  async function pdfOut(how) {
+    try {
+      toast('PDF wird erstellt …');
+      const f = await makePdf(S.pdfFmt || 'land');
+      if (!N) { toast(f.name + ' erstellt (' + Math.round(f.data.length * 0.75 / 1024) + ' KB)'); S.lastPdf = f; return; }
+      if (how === 'share') { if (!N.shareFiles(f.name, JSON.stringify([f]))) toast('Teilen fehlgeschlagen'); }
+      else N.saveDoc(f.name, f.mime, f.data, true);
+    } catch (e) { toast('PDF fehlgeschlagen'); }
+  }
+
   function rExp(an) {
-    let h = sec('An ChatGPT oder Claude übergeben', '', `<p class="muted ks">Teilt den Bericht (Methode, Ergebnis, Räume, alle Messwerte), beide Heatmaps als Bild und die CSV in einem Rutsch – z. B. direkt in den Chat.</p><button class="btn solid wide big" data-k="ai">Alles teilen</button><button class="btn wide" data-k="repText">Nur Bericht als Text teilen</button>`);
+    const fmt = S.pdfFmt || 'land';
+    let h = sec('PDF zum Ausdrucken', 'A4', `<p class="muted ks">Eine Seite mit Heatmap Schichtdicke und Bodenhöhe, nötiger Schichtdicke (grün/rot), Kennzahlen, Raumtabelle sowie Material und Kosten. Heller Druck-Look, spart Tinte.</p>
+      <div class="chips"><button class="chip ${fmt === 'land' ? 'on' : ''}" data-pdf="land">Querformat · empfohlen</button><button class="chip ${fmt === 'port' ? 'on' : ''}" data-pdf="port">Hochformat</button></div>
+      <div class="pdfprev" id="pdfPrev"><span class="muted ks">Vorschau wird erstellt …</span></div>
+      <div class="big-row"><button class="btn solid" data-k="pdfSave">PDF speichern</button><button class="btn" data-k="pdfShare">Teilen / Drucken</button></div>`);
+    h += sec('An ChatGPT oder Claude übergeben', '', `<p class="muted ks">Teilt den Bericht (Methode, Ergebnis, Räume, alle Messwerte), beide Heatmaps als Bild und die CSV in einem Rutsch – z. B. direkt in den Chat.</p><button class="btn solid wide big" data-k="ai">Alles teilen</button><button class="btn wide" data-k="repText">Nur Bericht als Text teilen</button>`);
     h += sec('Einzeln', '', `<div class="rowx"><div class="l">Heatmap Bodenhöhe<small>PNG</small></div><button class="btn" data-x="png-height:share">Teilen</button><button class="btn" data-x="png-height:save">Speichern</button></div>
       <div class="rowx"><div class="l">Heatmap Schichtdicke<small>PNG</small></div><button class="btn" data-x="png-layer:share">Teilen</button><button class="btn" data-x="png-layer:save">Speichern</button></div>
       <div class="rowx"><div class="l">Messwerte<small>CSV mit stabilen IDs, mm</small></div><button class="btn" data-x="csv:share">Teilen</button><button class="btn" data-x="csv:save">Speichern</button></div>
@@ -887,6 +1055,7 @@ const MS = (() => {
     h += sec('Importieren', '', `<div class="rowx"><div class="l">Sicherung laden<small>JSON · mit Vorschau, nichts wird still überschrieben</small></div><button class="btn" data-k="impJson">Öffnen</button></div>
       <div class="rowx"><div class="l">Korrekturen aus CSV<small>Rohwerte über ID/Nummer · mit Vorschau</small></div><button class="btn" data-k="impCsv">Öffnen</button></div>`);
     tabEl().innerHTML = h;
+    pdfPreview();
   }
   async function makeFile(kind) {
     const p = S.p, base = 'laserwerk-' + slug() + '-' + stamp();
@@ -975,6 +1144,7 @@ const MS = (() => {
     const hm = t.closest('[data-hm]'); if (hm) { S.hm = hm.dataset.hm; return render(); }
     const se = t.closest('[data-ses]'); if (se) { p.curSession = se.dataset.ses; persist(); return render(); }
     const x = t.closest('[data-x]'); if (x) return exportX(x.dataset.x);
+    const pf = t.closest('[data-pdf]'); if (pf) { S.pdfFmt = pf.dataset.pdf; return render(); }
     const kp = t.closest('[data-kp]'); if (kp) return padKey(kp.dataset.kp);
     const gor = t.closest('[data-gor]'); if (gor) { const f = p.points.find(x => x.room === gor.dataset.gor && x.status === 'open'); p.pos.room = gor.dataset.gor; p.pos.cur = f ? f.id : null; persist(); return render(); }
     const k = t.closest('[data-k]'); if (!k) return;
@@ -1063,6 +1233,9 @@ const MS = (() => {
       }
       case 'openPt': return pointSheet(k.dataset.id);
       case 'ai': return shareAll();
+      case 'pdfSave': return pdfOut('save');
+      case 'pdfShare': return pdfOut('share');
+      case 'toPdf': S.tab = 'exp'; return render();
       case 'repText': return N ? N.share('Bodenvermessung ' + p.name, report()) : toast('Teilen geht nur auf dem Handy');
       case 'impJson': openKind = 'json'; return N ? N.openDoc('application/json') : toast('Nur auf dem Handy');
       case 'impCsv': openKind = 'csv'; return N ? N.openDoc('*/*') : toast('Nur auf dem Handy');
@@ -1093,5 +1266,5 @@ const MS = (() => {
   /* Laser-Meldungen live in den Messmodus durchreichen */
   let lt = 0;
   function onLaser() { if (typeof view === 'undefined' || view !== 'mess' || S.tab !== 'mess') return; if (Date.now() - lt < 900) return; lt = Date.now(); const el = $('#mLas'); if (el) { const h = laserWarn(); if (el.innerHTML !== h) el.innerHTML = h; } }
-  return {init, render, onLaser, report, makeFile, state: S};
+  return {init, render, onLaser, report, makeFile, makePdf, printSVG, state: S};
 })();

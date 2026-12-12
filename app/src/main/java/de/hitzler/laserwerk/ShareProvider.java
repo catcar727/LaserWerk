@@ -27,6 +27,7 @@ public class ShareProvider extends ContentProvider {
     @Override public String getType(Uri u) {
         String n = String.valueOf(u.getLastPathSegment()).toLowerCase();
         if (n.endsWith(".png")) return "image/png";
+        if (n.endsWith(".pdf")) return "application/pdf";
         if (n.endsWith(".csv")) return "text/csv";
         if (n.endsWith(".json")) return "application/json";
         if (n.endsWith(".md")) return "text/markdown";
