@@ -147,19 +147,22 @@ const MS = (() => {
     const ptrs = new Map(); let start = null, moved = false;
     const toMm = (cx, cy) => { const pt = svg.createSVGPoint(); pt.x = cx; pt.y = cy; const m = svg.getScreenCTM(); if (!m) return [0, 0]; const r = pt.matrixTransform(m.inverse()); return [r.x, r.y]; };
     const getVB = () => svg.getAttribute('viewBox').split(' ').map(Number);
-    const setVB = v => { svg.setAttribute('viewBox', v.join(' ')); if (!opts || !opts.fixed) S.vb = v; };
+    const setVB = v => { svg.setAttribute('viewBox', v.join(' ')); if (opts && opts.store) opts.store(v); else if (!opts || !opts.fixed) S.vb = v; };
+    let lpT = null, lpFired = false;
     svg.addEventListener('pointerdown', e => {
       svg.setPointerCapture(e.pointerId);
       ptrs.set(e.pointerId, [e.clientX, e.clientY]);
       const h = e.target.closest && e.target.closest('[data-h]');
       if (h && S.mode === 'edit') { const [ri, zi, vi] = h.dataset.h.split(':').map(Number); S.drag = {ri, zi, vi}; }
       start = {vb: getVB(), pts: [...ptrs.values()].map(a => a.slice()), t: e.target}; moved = false;
+      clearTimeout(lpT); lpFired = false;
+      if (opts && opts.onLong && ptrs.size === 1) { const cx = e.clientX, cy = e.clientY, tg = e.target; lpT = setTimeout(() => { if (!moved && ptrs.size === 1) { lpFired = true; opts.onLong(toMm(cx, cy), tg); } }, 520); }
     });
     svg.addEventListener('pointermove', e => {
       if (!ptrs.has(e.pointerId) || !start) return;
       ptrs.set(e.pointerId, [e.clientX, e.clientY]);
       const cur = [...ptrs.values()];
-      if (Math.hypot(cur[0][0] - start.pts[0][0], cur[0][1] - start.pts[0][1]) > 6) moved = true;
+      if (Math.hypot(cur[0][0] - start.pts[0][0], cur[0][1] - start.pts[0][1]) > 8 || cur.length > 1) { moved = true; clearTimeout(lpT); }
       if (S.drag) {
         const q = toMm(e.clientX, e.clientY), r = S.p.rooms[S.drag.ri];
         r.zones[S.drag.zi].poly[S.drag.vi] = [Math.round(q[0] / 10) * 10, Math.round(q[1] / 10) * 10];
@@ -171,7 +174,7 @@ const MS = (() => {
       if (cur.length >= 2 && start.pts.length >= 2) {
         const d0 = Math.hypot(start.pts[0][0] - start.pts[1][0], start.pts[0][1] - start.pts[1][1]), d1 = Math.hypot(cur[0][0] - cur[1][0], cur[0][1] - cur[1][1]);
         const f = Math.max(0.15, Math.min(6, d0 / (d1 || 1)));
-        const w = Math.max(1500, Math.min(30000, v[2] * f)), hh = w * v[3] / v[2];
+        const w = Math.max((opts && opts.minW) || 1500, Math.min(30000, v[2] * f)), hh = w * v[3] / v[2];
         const mx = (start.pts[0][0] + start.pts[1][0]) / 2, my = (start.pts[0][1] + start.pts[1][1]) / 2;
         const fx = (mx - r.left) / r.width, fy = (my - r.top) / r.height;
         setVB([v[0] + fx * (v[2] - w), v[1] + fy * (v[3] - hh), w, hh]);
@@ -183,7 +186,8 @@ const MS = (() => {
     const end = e => {
       ptrs.delete(e.pointerId);
       if (S.drag) { const d = S.drag; S.drag = null; persist(); if (Object.keys(S.p.meas).length) toast('Grenze geändert – vorhandene Punkte bleiben, wie sie sind'); render(); return; }
-      if (!moved && start && ptrs.size === 0) { const q = toMm(e.clientX, e.clientY); onTap && onTap(q, start.t); }
+      clearTimeout(lpT);
+      if (!moved && !lpFired && start && ptrs.size === 0) { const q = toMm(e.clientX, e.clientY); onTap && onTap(q, start.t); }
       if (ptrs.size === 0) start = null; else start = {vb: getVB(), pts: [...ptrs.values()].map(a => a.slice()), t: null};
     };
     svg.addEventListener('pointerup', end); svg.addEventListener('pointercancel', e => { ptrs.delete(e.pointerId); start = null; S.drag = null; });
@@ -207,9 +211,13 @@ const MS = (() => {
     const p = S.p, an = KM.analyze(p);
     const act = p.points.filter(x => x.status !== 'excl' && KM.roomActive(p, x.room));
     const tot = act.length, done = act.filter(x => x.status === 'done').length, nAct = p.rooms.filter(r => r.measure !== false).length;
-    let h = `<div class="kh-top"><button class="kproj" data-k="proj"><span class="page-t">${esc(p.name)}</span><svg viewBox="0 0 24 24"><path d="M7 10l5 5 5-5"/></svg></button>${p.demo ? '<span class="demo">DEMO</span>' : ''}</div>
-      <div class="kprog"><i style="width:${tot ? done / tot * 100 : 0}%"></i></div><div class="muted ksub">${done} von ${tot} Punkten gemessen${nAct < p.rooms.length ? ' · ' + nAct + ' von ' + p.rooms.length + ' Räumen' : ''}${an.locked.length ? ' · <span class="tagw">Session ungeprüft</span>' : ''}</div>
-      <div class="chips row ktabs">${TABS.map(t => `<button class="chip ${S.tab === t[0] ? 'on' : ''}" data-tab="${t[0]}">${t[1]}</button>`).join('')}</div><div id="kTab"></div>`;
+    if (!S.tabInit) { S.tabInit = true; const c = p.confirm; S.tab = c.calib && c.bounds && c.grid && c.ref ? 'mess' : 'plan'; }
+    const area = S.tab === 'plan' ? 'plan' : S.tab === 'mess' ? 'mess' : 'ausw';
+    let h = `<div class="kseg">${[['mess', 'Messen'], ['ausw', 'Auswerten'], ['plan', 'Einrichten']].map(t => `<button class="${area === t[0] ? 'on' : ''}" data-tab="${t[0]}">${t[1]}</button>`).join('')}</div>`;
+    if (area !== 'mess') h += `<div class="kh-top"><button class="kproj" data-k="proj"><span class="page-t">${esc(p.name)}</span><svg viewBox="0 0 24 24"><path d="M7 10l5 5 5-5"/></svg></button>${p.demo ? '<span class="demo">DEMO</span>' : ''}</div>
+      <div class="kprog"><i style="width:${tot ? done / tot * 100 : 0}%"></i></div><div class="muted ksub">${done} von ${tot} Punkten gemessen${nAct < p.rooms.length ? ' · ' + nAct + ' von ' + p.rooms.length + ' Räumen' : ''}${an.locked.length ? ' · <span class="tagw">Kontrollpunkt fehlt</span>' : ''}</div>`;
+    if (area === 'ausw') h += `<div class="chips row ktabs">${[['ausw', 'Heatmap'], ['werte', 'Werte'], ['mat', 'Material'], ['exp', 'Export']].map(t => `<button class="chip ${S.tab === t[0] ? 'on' : ''}" data-tab="${t[0]}">${t[1]}</button>`).join('')}</div>`;
+    h += '<div id="kTab"></div>';
     root.innerHTML = h;
     ({plan: rPlan, mess: rMess, werte: rWerte, ausw: rAusw, mat: rMat, exp: rExp})[S.tab](an);
     padLayout();
@@ -229,8 +237,8 @@ const MS = (() => {
     h += sec('2 · Grenzen & Hindernisse', ok(c.bounds), `<p class="muted ks">Prüfe Raumgrenzen und die Lage der Treppe vor Ort. Treppenstufen, Schächte und Einbauten als Ausschluss zeichnen. Die bestehende Wand zwischen Flur und Treppe ist rot markiert – die Punkte führen links um sie herum.</p>
       <button class="btn ${c.bounds ? '' : 'solid'} wide" data-k="bounds">${c.bounds ? 'Bestätigt' : 'Grenzen bestätigen'}</button>`);
     const room = KM.gridMode(p) === 'room';
-    h += sec('3 · Punkte', ok(c.grid) + ' · ' + p.points.length + ' Punkte', `<div class="chips"><button class="chip ${room ? 'on' : ''}" data-gmode="room">Grobe Übersicht</button><button class="chip ${room ? '' : 'on'}" data-gmode="raster">Festes Raster</button></div>` +
-      (room ? `<div class="fb-l">Punkte pro Raum</div><div class="chips">${[10, 15, 20, 30, 50].map(n => `<button class="chip ${p.grid.perRoom === n ? 'on' : ''}" data-per="${n}">${n}</button>`).join('')}<input class="inp kper" id="gPer" inputmode="numeric" value="${p.grid.perRoom || 20}" aria-label="Eigene Anzahl"></div>
+    h += sec('3 · Punkte', ok(c.grid) + ' · ' + p.points.length + ' Punkte', `<div class="chips"><button class="chip ${room ? 'on' : ''}" data-gmode="room">Grobe Übersicht</button><button class="chip ${KM.gridMode(p) === 'free' ? 'on' : ''}" data-gmode="free">Frei</button><button class="chip ${KM.gridMode(p) === 'raster' ? 'on' : ''}" data-gmode="raster">Festes Raster</button></div>` +
+      (KM.gridMode(p) === 'free' ? '<p class="muted ks">Keine vorgegebenen Punkte: Du setzt jeden Messpunkt selbst, indem du im Messbildschirm auf die Karte tippst. „Punkte erzeugen“ entfernt noch offene Rasterpunkte, gemessene bleiben.</p>' : room ? `<div class="fb-l">Punkte pro Raum</div><div class="chips">${[10, 15, 20, 30, 50].map(n => `<button class="chip ${p.grid.perRoom === n ? 'on' : ''}" data-per="${n}">${n}</button>`).join('')}<input class="inp kper" id="gPer" inputmode="numeric" value="${p.grid.perRoom || 20}" aria-label="Eigene Anzahl"></div>
         <p class="muted ks">LaserWerk verteilt in jedem Raum etwa so viele Punkte gleichmäßig – kleine Räume dichter, große weiter auseinander. Ideal für einen schnellen Überblick. Fürs genaue Ausgleichen später auf „Festes Raster“ wechseln: Deine Messwerte bleiben erhalten.</p>`
       : `<div class="chips">${[250, 500, 750, 1000].map(g => `<button class="chip ${p.grid.g === g ? 'on' : ''}" data-grid="${g}">${g / 10} cm</button>`).join('')}</div>
       <div class="f2"><div><label>Ursprung X (mm)</label><input class="inp" id="gOx" inputmode="numeric" value="${p.grid.ox}"></div><div><label>Ursprung Y (mm)</label><input class="inp" id="gOy" inputmode="numeric" value="${p.grid.oy}"></div></div>`) + `
@@ -243,7 +251,7 @@ const MS = (() => {
     h += sec('5 · Laserreferenz', ok(c.ref), `<label class="muted" style="font-size:11.5px">Beschreibung der Referenz</label><input class="inp" id="rDesc" placeholder="z. B. Linie ca. 1 m über Boden, Markierung an 4 Wänden" value="${esc(p.ref.desc)}">
       <div class="f2"><div><label>Ungefähre Höhe (mm)</label><input class="inp" id="rH" inputmode="numeric" value="${p.ref.heightMm}"></div><div><label>Plausibel von–bis (mm)</label><input class="inp" id="rPl" inputmode="numeric" value="${p.plaus.min}–${p.plaus.max}"></div></div>
       <p class="muted ks">Feste horizontale Laserlinie, an mehreren Wänden dauerhaft markieren. Bei Laserwechsel die Referenz übertragen und unter Auswertung → Sessions mit einem Kontrollpunkt prüfen.</p><button class="btn ${c.ref ? '' : 'solid'} wide" data-k="ref">${c.ref ? 'Gespeichert' : 'Referenz bestätigen'}</button>`);
-    const ready = c.calib && c.bounds && c.grid && c.ref && p.points.length;
+    const ready = c.calib && c.bounds && c.grid && c.ref && (p.points.length || KM.gridMode(p) === 'free');
     h += `<div class="sec"><button class="btn solid wide big" data-k="start" ${ready ? '' : 'disabled'}>${measured ? 'Weiter messen' : 'Messen starten'}</button>${ready ? '' : '<p class="muted ks" style="text-align:center">Erst die Schritte 1–5 bestätigen.</p>'}</div>`;
     tabEl().innerHTML = h;
     bindMap($('#kMap'), planTap);
@@ -339,7 +347,7 @@ const MS = (() => {
   function goMeasure(id, edit) {
     const p = S.p;
     if (reactivate(id)) { edit = true; toast((ptById(id) || {}).label + ' wieder aufgenommen'); }
-    if (edit && p.pos.cur && p.pos.cur !== id) S.ret = p.pos.cur;
+    S.ret = null; S.overview = false;
     p.pos.cur = id; const g = ptById(id); if (g) p.pos.room = g.room; persist(); S.tab = 'mess'; render();
   }
   /* Im Raum bleiben: nach dem Speichern nur innerhalb des aktuellen Raums weiter */
@@ -358,90 +366,150 @@ const MS = (() => {
   }
   function curPoint() {
     const p = S.p; let c = p.pos.cur && ptById(p.pos.cur);
-    if (c && c.status !== 'excl') { p.pos.room = c.room; return c; }
-    if (stayIn() && p.pos.room && roomById(p.pos.room)) {
-      c = p.points.find(x => x.room === p.pos.room && x.status === 'open') || null;
-      p.pos.cur = c ? c.id : null; return c;   // null = Raum fertig → Auswahlseite
+    if (c) { p.pos.room = c.room; return c; }
+    if (!p.pos.room || !roomById(p.pos.room)) {
+      c = KM.nextOpen(p, null);
+      if (c) { p.pos.cur = c.id; p.pos.room = c.room; } else p.pos.room = p.roomOrder[0];
+      return c;
     }
-    c = KM.nextOpen(p, null); setCur(c); return c;
+    c = p.points.find(x => x.room === p.pos.room && x.status === 'open') || null;
+    p.pos.cur = c ? c.id : null; return c;
   }
-  /* Seite „Raum fertig“: der Nutzer entscheidet, wie es weitergeht */
-  function roomCompleteView(an) {
-    const p = S.p, r = roomById(p.pos.room), pts = p.points.filter(x => x.room === r.id);
-    const d = pts.filter(x => x.status === 'done').length, sk = pts.filter(x => x.status === 'skip').length, ex = pts.filter(x => x.status === 'excl').length;
-    const idx = p.roomOrder.indexOf(r.id), order = p.roomOrder.slice(idx + 1).concat(p.roomOrder.slice(0, idx));
-    const nextR = order.map(roomById).find(x => x.measure !== false && p.points.some(q => q.room === x.id && q.status === 'open'));
-    tabEl().innerHTML = `<div class="kdone"><div class="kdone-i">✓</div><div class="page-t">${esc(r.name)} fertig</div>
-      <div class="muted ks">${d} gemessen${sk ? ' · ' + sk + ' übersprungen' : ''}${ex ? ' · ' + ex + ' nicht messbar' : ''}</div></div>
-      ${nextR ? `<button class="btn solid wide big" data-gor="${nextR.id}">Weiter mit ${esc(nextR.name)}</button>` : '<div class="empty">In den ausgewählten Räumen ist nichts mehr offen.</div>'}
-      ${sk ? `<button class="btn wide" data-k="redoSkip">Übersprungene hier nachmessen (${sk})</button>` : ''}
-      ${ex ? `<button class="btn wide" data-k="redoExcl">Nicht messbare wieder aufnehmen (${ex})</button>` : ''}
-      <button class="btn wide" data-k="roomPick">Anderen Raum wählen</button>
-      <button class="btn wide" data-tab="ausw">Zur Auswertung</button>`;
+  const autoNext = () => S.p.settings.auto !== false;
+  const addMode = () => S.addMode != null ? S.addMode : KM.gridMode(S.p) === 'free';
+  function laserWarn() {
+    const p = S.p, ses = KM.session(p, p.curSession); let h = '';
+    if (ses && !ses.verified) h += `<div class="kls warn">Laser versetzt, Kontrollpunkt fehlt noch. <button class="btn" data-k="verify">Kontrollpunkt</button></div>`;
+    if (typeof conn === 'undefined' || conn !== 'on' || !tilt || !live()) return h;
+    if (tiltBad()) h += '<div class="kls warn">Laser steht zu schief – nicht messen</div>';
+    else if (S.tiltBase && Math.hypot(tilt.x - S.tiltBase[0], tilt.y - S.tiltBase[1]) > 0.25) h += `<div class="kls warn">Laser bewegt? Neigung um ${f1(Math.hypot(tilt.x - S.tiltBase[0], tilt.y - S.tiltBase[1]), 2)}° geändert. <button class="btn" data-k="tiltOk">Passt</button></div>`;
+    return h;
   }
-  function laserStrip() {
-    if (typeof conn === 'undefined' || conn !== 'on') return '<div class="kls off">Laser nicht verbunden – Messen geht trotzdem. Verbunden zeigt LaserWerk hier, ob der Laser waagerecht steht.</div>';
-    if (!tilt || !live()) return '<div class="kls">Laser verbunden · warte auf Meldung</div>';
-    const bad = tiltBad();
-    let moved = '';
-    if (S.tiltBase && Math.hypot(tilt.x - S.tiltBase[0], tilt.y - S.tiltBase[1]) > 0.25) moved = `<div class="kls warn">Neigung hat sich um ${f1(Math.hypot(tilt.x - S.tiltBase[0], tilt.y - S.tiltBase[1]), 2)}° geändert – wurde der Laser bewegt? Kontrollpunkt prüfen. <button class="btn" data-k="tiltOk">Passt</button></div>`;
-    return `<div class="kls ${bad ? 'warn' : 'ok'}">${bad ? 'Laser steht zu schief – nicht messen' : 'Laser waagerecht'} · X ${f1(tilt.x, 2)}° · Y ${f1(tilt.y, 2)}°</div>` + moved;
+  function roomBox(r) { const b = KM.bbox(r.zones.map(z => z.poly)), pad = 450; return [b.x0 - pad, b.y0 - pad, b.x1 - b.x0 + pad * 2, b.y1 - b.y0 + pad * 2]; }
+  const ptR = pt => Math.max(120, Math.min(300, KM.cellOf(S.p, pt) * 0.34));
+  /* Karte für den Messbildschirm: große Punkte, gemessene sofort eingefärbt und mit Wert */
+  function measSVG(vb, an, cur) {
+    const p = S.p, c = p.calib, kx = c.m[0] / (c.px[2] - c.px[0]), ky = c.m[1] / (c.px[3] - c.px[1]), im = IMG[c.img] || IMG.bestaetigt;
+    const over = !!S.overview;
+    let s = `<svg class="kmap mm" viewBox="${vb.join(' ')}" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet">`;
+    s += '<defs><pattern id="hatch" width="160" height="160" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M0 0V160" stroke="#7d7d7d" stroke-width="30"/></pattern></defs>';
+    s += `<image class="kimg" href="${im.src}" x="${-c.px[0] * kx}" y="${-c.px[1] * ky}" width="${im.w * kx}" height="${im.h * ky}" preserveAspectRatio="none"/>`;
+    p.rooms.forEach(r => r.zones.forEach(z => { s += `<polygon class="kz${r.id === p.pos.room ? ' cur' : ' dim'}${r.measure === false ? ' off' : ''}" points="${z.poly.map(q => q.join(',')).join(' ')}"/>`; }));
+    p.rooms.forEach(r => (r.excl || []).forEach(e => { s += `<polygon class="kex" points="${e.poly.map(q => q.join(',')).join(' ')}"/>`; }));
+    p.walls.forEach(w => { s += `<line class="kwall" x1="${w.line[0][0]}" y1="${(w.line[0][1] + w.line[1][1]) / 2}" x2="${w.line[1][0]}" y2="${(w.line[0][1] + w.line[1][1]) / 2}"/>`; });
+    const byId = {}; an.all.forEach(i => byId[i.pt.id] = i);
+    p.points.forEach(pt => {
+      const R = ptR(pt), it = byId[pt.id], m = p.meas[pt.id], isCur = cur === pt.id;
+      const no = String(+(pt.label.split('-')[1] || 0));
+      let g = `<g class="mp ${pt.status}${isCur ? ' now' : ''}${pt.room === p.pos.room ? '' : ' far'}" data-pt="${pt.id}">`;
+      if (isCur) g += `<circle class="halo" cx="${pt.x}" cy="${pt.y}" r="${R * 1.55}"/>`;
+      if (pt.status === 'excl') { const q = R * 0.55; g += `<circle class="c" cx="${pt.x}" cy="${pt.y}" r="${R}"/><path d="M${pt.x - q} ${pt.y - q}L${pt.x + q} ${pt.y + q}M${pt.x + q} ${pt.y - q}L${pt.x - q} ${pt.y + q}" stroke-width="${R * 0.16}"/>`; }
+      else if (m) {
+        const d = it ? it.d : null, t = d == null ? null : an.diff ? (an.maxD - d) / an.diff : 0.5;
+        g += `<circle class="c" cx="${pt.x}" cy="${pt.y}" r="${R}" style="fill:${t == null ? '#555' : ramp(t)}" stroke-width="${R * 0.1}"/>`;
+        if (!over) g += `<text x="${pt.x}" y="${pt.y + R * 0.25}" font-size="${R * 0.72}" fill="${t != null && t > 0.55 ? '#000' : '#fff'}">${d != null ? d : m.raw}</text>`;
+      } else {
+        g += `<circle class="c" cx="${pt.x}" cy="${pt.y}" r="${R}" stroke-width="${R * 0.1}"/>`;
+        if (!over) g += `<text class="n" x="${pt.x}" y="${pt.y + R * 0.3}" font-size="${R * 0.85}">${no}</text>`;
+      }
+      s += g + '</g>';
+    });
+    if (over) p.rooms.forEach(r => { const z = r.zones.slice().sort((a, b) => KM.polyArea(b.poly) - KM.polyArea(a.poly))[0], b = KM.bbox([z.poly]), pts = p.points.filter(x => x.room === r.id && x.status !== 'excl');
+      s += `<text class="rl" x="${(b.x0 + b.x1) / 2}" y="${(b.y0 + b.y1) / 2 + 120}">${esc(r.code)} ${pts.filter(x => x.status === 'done').length}/${pts.length}</text>`; });
+    return s + '</svg>';
   }
   function rMess(an) {
-    const p = S.p, pt = curPoint(), ses = KM.session(p, p.curSession);
+    const p = S.p, pt = curPoint();
     if (!S.tiltBase && typeof tilt !== 'undefined' && tilt && live()) S.tiltBase = [tilt.x, tilt.y];
-    if (!pt && stayIn() && p.pos.room && roomById(p.pos.room)) return roomCompleteView(an);
-    if (!pt) {
-      tabEl().innerHTML = `<div class="empty">Alle Punkte sind gemessen oder ausgeschlossen.<br>Übersprungene Punkte findest du unter „Werte“.</div><button class="btn solid wide" data-tab="ausw">Zur Auswertung</button>`; return;
+    const r = roomById(p.pos.room) || roomById(p.roomOrder[0]);
+    const rp = p.points.filter(x => x.room === r.id && x.status !== 'excl'), rd = rp.filter(x => x.status === 'done').length;
+    const rm = an.all.filter(i => i.room === r && i.d != null && i.pt.status !== 'excl');
+    const dRoom = rm.length > 1 ? Math.max(...rm.map(i => i.d)) - Math.min(...rm.map(i => i.d)) : null;
+    /* Kartenausschnitt: Raum einpassen bei Raumwechsel, sonst Zoom des Nutzers behalten */
+    if (S.overview) S.mvb = fullBox(p);
+    else {
+      /* bei mehrteiligen oder sehr langen Räumen auf die Teilfläche des aktuellen Punkts zoomen */
+      const zi = pt && r.zones.length > 1 ? r.zones.findIndex(z => KM.pip([pt.x, pt.y], z.poly)) : -1, key = r.id + ':' + zi;
+      if (!S.mvb || S.mvbRoom !== key) {
+        let v = zi >= 0 ? roomBox({zones: [r.zones[zi]]}) : roomBox(r);
+        if (v[2] > 7000 && pt) { const x = Math.max(v[0], Math.min(v[0] + v[2] - 7000, pt.x - 3500)); v = [x, v[1], 7000, v[3]]; }
+        S.mvb = v; S.mvbRoom = key;
+      }
     }
-    const r = roomById(pt.room), rp = p.points.filter(x => x.room === r.id && x.status !== 'excl'), rd = rp.filter(x => x.status === 'done').length;
-    const nx = nextIn(pt.id);
-    const b = KM.bbox(r.zones.map(z => z.poly)), pad = 500, vb = [b.x0 - pad, b.y0 - pad, b.x1 - b.x0 + pad * 2, b.y1 - b.y0 + pad * 2];
-    const m = p.meas[pt.id];
-    /* Position: Reihe/Platz und Abstände zu den Raumkanten */
-    const g = KM.cellOf(p, pt), row = rp.filter(x => Math.abs(x.y - pt.y) < g / 2).sort((a, c) => a.x - c.x), place = row.indexOf(pt) + 1;
-    const rowNo = [...new Set(rp.map(x => Math.round(x.y / (g / 2))))].sort((a, c) => a - c).indexOf(Math.round(pt.y / (g / 2))) + 1;
-    const dl = (pt.x - b.x0) / 1000, dt = (pt.y - b.y0) / 1000, dr = (b.x1 - pt.x) / 1000, db = (b.y1 - pt.y) / 1000;
-    let h = laserStrip();
-    if (!ses.verified) h += `<div class="kls warn">Session „${esc(ses.name)}“ ist noch nicht geprüft. Messwerte werden gespeichert, aber erst nach dem Kontrollpunkt ausgewertet. <button class="btn" data-k="verify">Kontrollpunkt</button></div>`;
-    h += `<div class="kmm">
-      <button class="kroom" data-k="roomPick"><span class="kroom-n">${esc(r.name)}</span><span class="kroom-c">${rd}/${rp.length}</span><span class="kroom-b">Raum wechseln <svg viewBox="0 0 24 24"><path d="M7 10l5 5 5-5"/></svg></span></button>
-      <div class="klabel">${esc(pt.label)}${pt.kind !== 'grid' ? `<small>${KIND[pt.kind]}</small>` : ''}</div>
-      <div class="kmini" id="kMini">${mapSVG({vb, room: r.id, cur: pt.id, next: nx && nx.room === r.id ? nx.id : null, noImg: false, noNames: true, labels: true, focus: true})}</div>
-      <div class="kpos">Reihe ${rowNo} · Platz ${place} von ${row.length} ${row.length > 1 && row[0].x < row[row.length - 1].x ? '(von links)' : ''}<br>${f1(dl, 2)} m von links · ${f1(dt, 2)} m von oben · ${f1(dr, 2)} m von rechts · ${f1(db, 2)} m von unten</div>
-      ${m ? `<div class="kold">Bisher ${m.raw} mm · ändern und speichern überschreibt (Verlauf bleibt)</div>` : ''}
-      ${usePad() ? `<div class="kentry pad"><div class="kpl"><button class="kpl-t" data-k="roomPick"><b>${esc(pt.label)}</b><small>${esc(r.name)} ▾${m ? ' · bisher ' + m.raw : ''}</small></button><div class="kval"><input id="mIn" class="kin" inputmode="none" readonly autocomplete="off" placeholder="––––"><span>mm</span></div></div>
+    if (pt && !S.overview) { const v = S.mvb, mx = v[2] * 0.08, my = v[3] * 0.08;
+      if (pt.x < v[0] + mx || pt.x > v[0] + v[2] - mx || pt.y < v[1] + my || pt.y > v[1] + v[3] - my) S.mvb = [pt.x - v[2] / 2, pt.y - v[3] / 2, v[2], v[3]]; }
+    const m = pt ? p.meas[pt.id] : null, it = pt ? an.all.find(i => i.pt === pt) : null;
+    let info = '';
+    if (pt) {
+      if (pt.status === 'excl') info = 'nicht messbar · Wert eingeben holt ihn zurück';
+      else if (m) info = `gemessen <b>${m.raw} mm</b>` + (it && it.d != null && an.maxD != null ? (it.d !== m.raw ? ' (norm. ' + it.d + ')' : '') + ' · ' + (an.maxD - it.d) + ' mm über tiefstem' : ' · wartet auf Kontrollpunkt') ;
+      else info = pt.status === 'skip' ? 'übersprungen' : 'offen' + (pt.kind !== 'grid' ? ' · ' + KIND[pt.kind] : '');
+    }
+    let entry;
+    if (pt) entry = `<div class="mrow"><div class="mlab"><b>${esc(pt.label)}</b><small>${info}</small></div>
+        <div class="kval"><input id="mIn" class="kin" inputmode="none" readonly autocomplete="off" placeholder="${m ? m.raw : '––––'}"><span>mm</span></div></div>
       <div id="mMsg" class="kmsg"></div>
-      <div class="kpad">${['1', '2', '3', '4', '5', '6', 'del', '7', '8', '9', '0', 'ok'].map(k => `<button class="kk${k === 'ok' ? ' ok' : k === 'del' ? ' del' : ''}" data-kp="${k}">${k === 'del' ? '⌫' : k === 'ok' ? 'Speichern ›' : k}</button>`).join('')}</div></div>`
-      : `<div class="kentry"><div class="kentry-l"><b>${esc(pt.label)}</b> · ${esc(r.name)}${m ? ' · bisher ' + m.raw + ' mm' : ''}</div>
-      <div class="kinw"><input id="mIn" class="kin" inputmode="numeric" pattern="[0-9]*" enterkeyhint="done" autocomplete="off" placeholder="––––"><span>mm</span></div>
-      <div id="mMsg" class="kmsg"></div>
-      <button class="btn solid wide big" data-k="save">Speichern &amp; weiter</button></div>`}
-      <div class="big-row"><button class="btn" data-k="skip">Überspringen</button><button class="btn" data-k="last">Letzten bearbeiten</button><button class="btn" data-k="undo">Rückgängig</button></div>
-      <div class="big-row"><button class="btn" data-k="nope">Nicht messbar</button><button class="btn" data-k="moveLaser">Laser versetzen</button><button class="btn" data-k="roomDone">Raum fertig</button></div>
-      ${zwischenstand(an, r, pt)}
-      <div class="muted ks" style="text-align:center">${S.ret ? 'Korrektur · danach zurück zu ' + esc((ptById(S.ret) || {}).label || '') : nx ? 'Nächster: ' + esc(nx.label) + (nx.room !== r.id ? ' · ' + esc(roomById(nx.room).name) : '') : 'Letzter offener Punkt'}</div>
-    </div>`;
-    tabEl().innerHTML = h;
-    const zs = $('#kZs'); if (zs) zs.addEventListener('toggle', () => { S.zs = zs.open; });
-    const inp = $('#mIn');
-    inp.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); saveCur(); } };
-    if (!usePad()) setTimeout(() => { try { inp.focus(); } catch (e) {} }, 60);
+      <div class="kpad">${['1', '2', '3', '4', '5', '6', 'del', '7', '8', '9', '0'].map(k => `<button class="kk${k === 'del' ? ' del' : ''}" data-kp="${k}">${k === 'del' ? '⌫' : k}</button>`).join('')}<button class="kk ok" data-kp="ok">${m ? 'Ändern' : 'Speichern'} ›</button><button class="kk more" data-k="more" aria-label="Mehr">⋯</button></div>`;
+    else {
+      const sk = p.points.filter(x => x.room === r.id && x.status === 'skip').length;
+      const idx = p.roomOrder.indexOf(r.id), order = p.roomOrder.slice(idx + 1).concat(p.roomOrder.slice(0, idx));
+      const nextR = order.map(roomById).find(x => x.measure !== false && p.points.some(q => q.room === x.id && q.status === 'open'));
+      entry = `<div class="mdone"><b>${rp.length ? '✓ ' + esc(r.name) + ': nichts mehr offen' : esc(r.name) + ': noch keine Punkte'}</b>
+        <small>${addMode() ? 'Tippe auf die Karte, um einen Punkt zu setzen.' : rp.length ? 'Punkt antippen zum Ändern – oder anderen Raum auf der Karte antippen.' : 'Schalte „＋ Punkt“ ein und tippe auf die Karte.'}</small>
+        <div class="big-row">${nextR ? `<button class="btn solid" data-gor="${nextR.id}">Weiter: ${esc(nextR.name)}</button>` : ''}${sk ? `<button class="btn" data-k="redoSkip">${sk} Übersprungene</button>` : ''}<button class="btn" data-k="ovw">Übersicht</button><button class="btn" data-k="more">⋯</button></div></div>`;
+    }
+    tabEl().innerHTML = `<div class="mfull">
+      <button class="mstat" data-k="ovw"><b>${S.overview ? 'Alle Räume' : esc(r.name)}</b><span>${S.overview ? 'Raum antippen' : rd + '/' + rp.length + (dRoom != null ? ' · Δ ' + dRoom + ' mm' : '') + (an.diff != null ? ' · gesamt Δ ' + an.diff : '')}</span></button>
+      <div id="mLas">${laserWarn()}</div>
+      <div class="mmap" id="mMap">${measSVG(S.mvb, an, pt ? pt.id : null)}
+        <div class="mleg"><i style="background:linear-gradient(90deg,${VIR.join(',')})"></i><span>tief</span><span>hoch</span></div>
+        ${addMode() ? '<div class="mhint">Freie Stelle antippen = neuer Punkt</div>' : ''}
+      </div>
+      <div class="mtools"><button class="mt${S.overview ? ' on' : ''}" data-k="ovw">${S.overview ? 'Zum Raum' : 'Übersicht'}</button><button class="mt${addMode() ? ' on warm' : ''}" data-k="addMode">＋ Punkt</button><button class="mt${autoNext() ? ' on' : ''}" data-k="auto">Auto-weiter</button><button class="mt" data-k="undo" aria-label="Rückgängig">↶</button></div>
+      <div class="mentry">${entry}</div></div>`;
     padLayout();
-    if (usePad()) { const v = $('#v-mess'), k = $('.kmm'), hd = $('#top'); if (v && k) v.scrollTop = Math.max(0, k.getBoundingClientRect().top - v.getBoundingClientRect().top + v.scrollTop - (hd ? hd.offsetHeight : 66)); }
-    bindMap($('#kMini'), (q, t) => {
-      const el = t && t.closest && t.closest('[data-pt]'); if (!el || el.dataset.pt === pt.id) return;
-      const to = ptById(el.dataset.pt), mm = $('#mMsg'); if (!to || !mm) return;
-      mm.innerHTML = to.status === 'excl' ? `<b>${esc(to.label)}</b> ist als nicht messbar markiert. Wieder aufnehmen und jetzt messen? <button class="btn" id="mJump">Ja</button> <button class="btn" id="mNo">Nein</button>`
-        : `Zu <b>${esc(to.label)}</b> wechseln?${to.status === 'done' ? ' (gemessen: ' + p.meas[to.id].raw + ' mm)' : ''} <button class="btn" id="mJump">Ja</button> <button class="btn" id="mNo">Nein</button>`;
-      $('#mJump').onclick = () => goMeasure(to.id, to.status === 'done'); $('#mNo').onclick = () => { mm.textContent = ''; };
-    }, {fixed: true});
+    bindMap($('#mMap'), measTap, {store: v => { S.mvb = v; }, onLong: (q, t) => { const n = nearest(q); if (n) { selectPt(n, true); moreSheet(); } }, minW: 700});
   }
-  /* Eigene, flache Zifferntastatur statt der großen Systemtastatur */
-  const usePad = () => !S.p || S.p.settings.ownPad !== false;
+  function nearest(q) {
+    const p = S.p, thr = Math.max(380, (S.mvb ? S.mvb[2] : 5000) / 9); let best = null, bd = thr;
+    p.points.forEach(pt => { const d = Math.hypot(pt.x - q[0], pt.y - q[1]); if (d < bd) { bd = d; best = pt; } });
+    return best;
+  }
+  function selectPt(pt, quiet) { const p = S.p; p.pos.cur = pt.id; p.pos.room = pt.room; S.overview = false; S.ret = null; persist(); if (!quiet) render(); }
+  function measTap(q) {
+    const p = S.p, n = nearest(q), r = KM.roomOf(p, q);
+    if (addMode() && r && !(n && Math.hypot(n.x - q[0], n.y - q[1]) < ptR(n) * 1.1)) {
+      const pt = KM.addPoint(p, q[0], q[1], 'extra'); if (!pt) return;
+      r.measure = true; return selectPt(pt);
+    }
+    if (n) return selectPt(n);
+    if (r && (r.id !== p.pos.room || S.overview)) {
+      r.measure = true; p.pos.room = r.id; const f = p.points.find(x => x.room === r.id && x.status === 'open');
+      p.pos.cur = f ? f.id : null; S.overview = false; S.mvb = null; persist(); return render();
+    }
+  }
+  /* Menü zum aktuellen Punkt (⋯ oder langer Druck) */
+  function moreSheet() {
+    const p = S.p, pt = p.pos.cur && ptById(p.pos.cur), r = roomById(p.pos.room), m = pt && p.meas[pt.id];
+    const b = (k, t, s) => `<button class="kwr" data-k="${k}"><b>${t}</b>${s ? '<small>' + s + '</small>' : ''}</button>`;
+    let h = '';
+    if (pt) {
+      h += `<div class="fb-l" style="margin-top:0">Punkt ${esc(pt.label)}</div>`;
+      if (m) h += b('clearVal', 'Wert löschen', 'Der Punkt wird wieder offen');
+      if (pt.status === 'excl') h += b('reopenPt', 'Wieder aufnehmen', 'Hindernis ist weg');
+      else h += b('skip', 'Überspringen', 'Kommt am Ende des Raums nochmal') + b('nope', 'Nicht messbar', 'Möbel, Kessel, Stufe …');
+      if (pt.kind !== 'grid' && !m) h += b('delPt', 'Punkt entfernen', 'Selbst gesetzten Punkt löschen');
+      h += b('details', 'Details & Verlauf', 'Position, Art, verschieben, Kontrollpunkt');
+    }
+    h += `<div class="fb-l">${esc(r ? r.name : 'Raum')}</div>` + b('roomDone', 'Raum fertig', 'Offene Punkte hier auslassen') + b('moveLaser', 'Laser versetzen', 'Assistent mit Kontrollpunkt') + b('roomPick', 'Raumliste', 'Alle Räume mit Fortschritt');
+    openSheet(pt ? pt.label : 'Mehr', h);
+    $('#sheetBody').onclick = e => { if (!e.target.closest('[data-k]')) return; $('#sheet').hidden = true; onClick(e); };
+  }
+  const usePad = () => true;
   function padLayout() {
-    const nav = $('#nav'); document.documentElement.style.setProperty('--navh', (nav ? nav.offsetHeight : 64) + 'px');
-    document.body.classList.toggle('padmode', usePad() && S.tab === 'mess' && typeof view !== 'undefined' && view === 'mess' && !!$('.kentry.pad'));
+    const nav = $('#nav'), top = $('#top'), rs = document.documentElement.style;
+    rs.setProperty('--navh', (nav ? nav.offsetHeight : 64) + 'px'); rs.setProperty('--toph', (top ? top.offsetHeight : 66) + 'px');
+    document.body.classList.toggle('mmode', S.tab === 'mess' && typeof view !== 'undefined' && view === 'mess' && !!$('.mfull'));
   }
   function padKey(k) {
     const inp = $('#mIn'); if (!inp) return;
@@ -451,31 +519,12 @@ const MS = (() => {
     const msg = $('#mMsg'); if (msg && msg.textContent && !msg.querySelector('button')) msg.textContent = '';
     if (navigator.vibrate && S.p.settings.vibrate) try { navigator.vibrate(8); } catch (e) {}
   }
-  /* Zwischenstand im Messmodus: was bisher gemessen ist */
-  function zwischenstand(an, r, pt) {
-    const p = S.p, meas = an.all.filter(i => i.d != null), rm = meas.filter(i => i.room === r);
-    const raw = Object.keys(p.meas).length, hidden = raw - meas.length;
-    const last = [...p.hist].reverse().filter(x => x.act === 'messen' || x.act === 'ändern').slice(0, 5);
-    const open = S.zs !== false;
-    let h = `<details class="kzs" ${open ? 'open' : ''} id="kZs"><summary>Zwischenstand <span>${meas.length} gemessen</span></summary>`;
-    if (!meas.length) h += `<div class="muted ks">Noch keine auswertbaren Werte.${hidden ? ' ' + hidden + ' Werte warten auf den Kontrollpunkt der neuen Session.' : ''}</div>`;
-    else {
-      h += `<div class="kstats sm"><div><b>${an.diff}</b><small>mm Unterschied gesamt</small></div><div><b>${rm.length ? Math.max(...rm.map(i => i.d)) - Math.min(...rm.map(i => i.d)) : '–'}</b><small>mm in ${esc(r.code)}</small></div></div>
-        <div class="rowx"><div class="l">▲ Höchster bisher<small>${esc(an.highest.pt.label)} · ${esc(an.highest.room.name)}</small></div><span>${an.minD}</span></div>
-        <div class="rowx"><div class="l">▼ Tiefster bisher<small>${esc(an.lowest.pt.label)} · ${esc(an.lowest.room.name)}</small></div><span>${an.maxD}</span></div>`;
-      if (rm.length) h += `<div class="kmini zs">${mapSVG({heat: true, an, hv: heatValues(an).filter(v => v.i.room === r), noImg: true, noNames: true, vb: (() => { const b = KM.bbox(r.zones.map(z => z.poly)); return [b.x0 - 300, b.y0 - 300, b.x1 - b.x0 + 600, b.y1 - b.y0 + 600]; })()})}</div><div class="muted ks">Heatmap ${esc(r.name)} · hell = höher · grau = noch offen</div>`;
-      if (last.length) h += '<div class="fb-l">Zuletzt</div>' + last.map(x => `<div class="rowx"><div class="l">${esc(x.label)}<small>${new Date(x.t).toLocaleTimeString('de-DE', {hour: '2-digit', minute: '2-digit'})}${x.old != null ? ' · vorher ' + x.old : ''}</small></div><span>${x.new != null ? x.new : '–'}</span></div>`).join('');
-      if (hidden) h += `<div class="kls warn">${hidden} Werte der neuen Session sind noch nicht eingerechnet – erst den Kontrollpunkt messen.</div>`;
-      h += '<button class="btn wide" data-tab="ausw">Ganze Auswertung</button>';
-    }
-    return h + '</details>';
-  }
   function saveCur(force) {
     const p = S.p, pt = curPoint(); if (!pt) return;
     const inp = $('#mIn'), msg = $('#mMsg');
     const v = KM.parseInput(inp.value, p.plaus);
-    if (v.empty) { msg.textContent = 'Bitte einen Wert eingeben oder „Überspringen“.'; return; }
-    if (v.err) { msg.textContent = v.err; inp.select(); return; }
+    if (v.empty) { msg.textContent = 'Bitte erst einen Wert eintippen.'; return; }
+    if (v.err) { msg.textContent = v.err; return; }
     if (!force) {
       const w = KM.neighborWarn(p, pt, v.v);
       if (w) {
@@ -486,11 +535,8 @@ const MS = (() => {
     }
     if (!commit(pt.id, v.v)) { msg.textContent = 'Speichern fehlgeschlagen – bitte erneut versuchen. Es wurde nichts übernommen.'; return; }
     vib();
-    let next;
-    if (S.ret) { next = ptById(S.ret); S.ret = null; if (next && next.status === 'done') next = nextIn(next.id); }
-    else next = nextIn(pt.id);
-    setCur(next, pt); persist();
-    toast(pt.label + ': ' + v.v + ' mm');
+    S.ret = null;
+    if (autoNext()) { setCur(nextIn(pt.id), pt); persist(); }
     render();
   }
   function lastEdit() {
@@ -828,7 +874,7 @@ const MS = (() => {
   function projSheet() {
     loadList();
     openSheet('Projekte', S.list.map(x => `<div class="rowx"><div class="l">${esc(x.name)}${x.demo ? ' · DEMO' : ''}<small>${x.m}/${x.n} gemessen · ${new Date(x.updated).toLocaleString('de-DE', {day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit'})}</small></div>${S.p && x.id === S.p.id ? '<span class="tagok" style="font-size:13px">offen</span>' : `<button class="btn" data-po="${x.id}">Öffnen</button>`}</div>`).join('') +
-      `<div class="acts" style="margin-top:14px"><button class="chip" data-pa="new">+ Neues Kellerprojekt</button><button class="chip" data-pa="demo">+ Demoprojekt</button><button class="chip" data-pa="ren">Umbenennen</button><button class="chip" data-pa="del">Löschen</button><button class="chip" data-pa="aw">Bildschirm wach: ${S.p.settings.keepAwake ? 'an' : 'aus'}</button><button class="chip" data-pa="vib">Vibration: ${S.p.settings.vibrate ? 'an' : 'aus'}</button><button class="chip" data-pa="stay">Im Raum bleiben: ${stayIn() ? 'an' : 'aus'}</button><button class="chip" data-pa="pad">Eingabe: ${usePad() ? 'eigene Zifferntasten' : 'Android-Tastatur'}</button></div>`);
+      `<div class="acts" style="margin-top:14px"><button class="chip" data-pa="new">+ Neues Kellerprojekt</button><button class="chip" data-pa="demo">+ Demoprojekt</button><button class="chip" data-pa="ren">Umbenennen</button><button class="chip" data-pa="del">Löschen</button><button class="chip" data-pa="aw">Bildschirm wach: ${S.p.settings.keepAwake ? 'an' : 'aus'}</button><button class="chip" data-pa="vib">Vibration: ${S.p.settings.vibrate ? 'an' : 'aus'}</button><button class="chip" data-pa="stay">Im Raum bleiben: ${stayIn() ? 'an' : 'aus'}</button></div>`);
     $('#sheetBody').onclick = e => {
       const o = e.target.closest('[data-po]'); if (o) { open(o.dataset.po); $('#sheet').hidden = true; S.tab = 'plan'; return render(); }
       const a = e.target.closest('[data-pa]'); if (!a) return;
@@ -889,17 +935,25 @@ const MS = (() => {
       case 'ref': { p.ref.desc = $('#rDesc').value.trim(); const hh = parseInt($('#rH').value, 10); if (hh > 0) p.ref.heightMm = hh; const pl = $('#rPl').value.split(/[^0-9]+/).map(Number).filter(n => n > 0); if (pl.length === 2 && pl[0] < pl[1]) { p.plaus.min = pl[0]; p.plaus.max = pl[1]; } p.confirm.ref = true; persist(); toast('Referenz gespeichert'); return render(); }
       case 'start': S.tab = 'mess'; return render();
       case 'save': return saveCur();
-      case 'skip': { const pt = curPoint(); if (!pt) return; KM.setStatus(p, pt.id, 'skip'); const nx = S.ret ? ptById(S.ret) : nextIn(pt.id); S.ret = null; setCur(nx, pt); if (!persist()) toast('Speichern fehlgeschlagen'); toast(pt.label + ' übersprungen'); return render(); }
+      case 'skip': { const pt = curPoint(); if (!pt) return; KM.setStatus(p, pt.id, 'skip'); const nx = nextIn(pt.id); S.ret = null; setCur(nx, pt); if (!persist()) toast('Speichern fehlgeschlagen'); return render(); }
       case 'last': return lastEdit();
       case 'nope': {
         const pt = curPoint(); if (!pt) return;
         KM.setStatus(p, pt.id, 'excl'); pt.note = 'nicht messbar';
         const nx = S.ret ? ptById(S.ret) : nextIn(pt.id); S.ret = null; setCur(nx, pt);
-        if (!persist()) toast('Speichern fehlgeschlagen'); else toast(pt.label + ' nicht messbar · ✕ auf der Karte antippen zum Zurückholen');
+        if (!persist()) toast('Speichern fehlgeschlagen'); ;
         return render();
       }
       case 'moveLaser': { const cs = KM.session(p, p.curSession); if (cs && !cs.verified) return verifySheet(); return moveWizard(0); }
       case 'redoExcl': { p.points.forEach(x => { if (x.room === p.pos.room && x.status === 'excl') reactivate(x.id); }); p.pos.cur = null; persist(); return render(); }
+      case 'more': return moreSheet();
+      case 'ovw': S.overview = !S.overview; if (!S.overview) S.mvb = null; return render();
+      case 'addMode': S.addMode = !addMode(); return render();
+      case 'auto': p.settings.auto = !autoNext(); persist(); return render();
+      case 'clearVal': { const pt = curPoint(); if (pt && p.meas[pt.id]) { KM.clearMeasurement(p, pt.id); if (!persist()) toast('Speichern fehlgeschlagen'); } return render(); }
+      case 'reopenPt': { const pt = curPoint(); if (pt) { reactivate(pt.id); persist(); } return render(); }
+      case 'delPt': { const pt = curPoint(); if (pt && pt.kind !== 'grid' && !p.meas[pt.id]) { p.points = p.points.filter(x => x !== pt); p.pos.cur = null; KM.orderPoints(p); persist(); } return render(); }
+      case 'details': { const pt = curPoint(); if (pt) pointSheet(pt.id); return; }
       case 'redoSkip': { p.points.forEach(x => { if (x.room === p.pos.room && x.status === 'skip') KM.setStatus(p, x.id, 'open'); }); p.pos.cur = null; persist(); return render(); }
       case 'roomPick': {
         let no = 0;
@@ -953,6 +1007,6 @@ const MS = (() => {
   }
   /* Laser-Meldungen live in den Messmodus durchreichen */
   let lt = 0;
-  function onLaser() { if (typeof view === 'undefined' || view !== 'mess' || S.tab !== 'mess') return; if (Date.now() - lt < 700) return; lt = Date.now(); const el = $('#kTab .kls'); if (el && document.activeElement && document.activeElement.id === 'mIn') { const box = document.createElement('div'); box.innerHTML = laserStrip(); const first = box.firstElementChild; if (first) el.replaceWith(first); } }
+  function onLaser() { if (typeof view === 'undefined' || view !== 'mess' || S.tab !== 'mess') return; if (Date.now() - lt < 900) return; lt = Date.now(); const el = $('#mLas'); if (el) { const h = laserWarn(); if (el.innerHTML !== h) el.innerHTML = h; } }
   return {init, render, onLaser, report, makeFile, state: S};
 })();

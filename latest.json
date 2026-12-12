@@ -1,4 +1,4 @@
-{"app":"LaserWerk","package":"de.hitzler.laserwerk","version":"1.13","versionCode":14,
- "url":"https://raw.githubusercontent.com/catcar727/LaserWerk/main/apk/laserwerk-1.13-release.apk",
- "size":341377,"sha256":"1637557ee829c065637b51011a8459804c2c6aaffb2f4126168bc3e53a084104","date":"2026-12-12",
- "notes":"Raum wechseln immer erreichbar: feste Raumleiste oben im Messmodus, außerdem Raumname in der Eingabeleiste antippbar."}
+{"app":"LaserWerk","package":"de.hitzler.laserwerk","version":"2.0","versionCode":15,
+ "url":"https://raw.githubusercontent.com/catcar727/LaserWerk/main/apk/laserwerk-2.0-release.apk",
+ "size":345473,"sha256":"1647df5cf92ac6a240cea86e14d654eb172842f428bde1f1049d433c0ba7d538","date":"2026-12-12",
+ "notes":"Messen ganz neu: große zoombare Karte als Messbildschirm, Punkte direkt antippen, gemessene Punkte sofort farbig mit Wert. Drei Bereiche Messen · Auswerten · Einrichten. Eigene Punkte per Tipp (＋ Punkt), Auto-weiter abschaltbar, seltene Aktionen hinter ⋯."}

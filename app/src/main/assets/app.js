@@ -4,7 +4,7 @@
 const N = window.N || null;
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const esc = t => String(t == null ? '' : t).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
-const VER = N ? N.version() : '1.13';
+const VER = N ? N.version() : '2.0';
 const APP = 'LaserWerk', UPD_REPO = 'catcar727/laserwerk';
 const UPD_URL = 'https://raw.githubusercontent.com/' + UPD_REPO + '/main/latest.json';
 const LS = {
@@ -843,6 +843,9 @@ const INTRO = [
   {art: 'feedback', t: 'Feedback & Updates', p: 'Unten in der Leiste: Feedback mit Vorauswahl und Einstellungen. Neue Versionen findet LaserWerk bei jedem Öffnen selbst.'}
 ];
 const NEWS = [
+  {v: '2.0', art: 'grid', t: 'Messen ganz neu', p: 'Die Karte ist jetzt der Messbildschirm: groß, mit zwei Fingern zoombar, Punkte fingergroß. Punkt antippen, Wert tippen, Speichern – fertig. Gemessene Punkte färben sich sofort nach Höhe und zeigen ihren Wert.'},
+  {v: '2.0', art: 'scene', t: 'Drei klare Bereiche', p: 'Messen · Auswerten · Einrichten. Räume wechselst du direkt auf der Karte: „Übersicht“ antippen, dann den Raum. Seltene Aktionen (Überspringen, Nicht messbar, Laser versetzen) liegen hinter ⋯ oder einem langen Druck auf den Punkt.'},
+  {v: '2.0', art: 'learn', t: 'Eigene Punkte & Auto-weiter', p: 'Mit „＋ Punkt“ setzt du per Tipp eigene Messpunkte – auch ganz ohne Raster (Einrichten → Punkte → Frei). „Auto-weiter“ springt nach dem Speichern zum nächsten Punkt und lässt sich abschalten.'},
   {v: '1.13', art: 'scene', t: 'Raum wechseln – immer erreichbar', p: 'Oben im Messmodus steht jetzt fest die Raumleiste mit „Raum wechseln“, auch beim Scrollen. Alternativ tippst du unten in der Eingabeleiste auf den Raumnamen.'},
   {v: '1.12', art: 'learn', t: 'Nicht messbare zurückholen', p: 'Nicht messbare Punkte stehen als graues ✕ auf der Karte. Antippen → „Wieder aufnehmen und jetzt messen?“ – falls das Hindernis weg ist. Auch über „Werte“ und die Raum-fertig-Seite.'},
   {v: '1.11', art: 'scene', t: 'Bleibt im Raum', p: 'LaserWerk springt nicht mehr von selbst in den nächsten Raum. Ist ein Raum erledigt, entscheidest du: nächster Raum, Übersprungene nachmessen oder anderer Raum. Auf der Mini-Karte stehen die Punktnummern, ein Tipp fragt erst nach.'},

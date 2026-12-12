@@ -127,6 +127,7 @@
     return best ? best.g : p.grid.g;
   }
   function gridCandidates(p, r) {
+    if (gridMode(p) === 'free') return [];
     const g = roomSpacing(p, r);
     return latticeIn(p, r, g, gridMode(p) === 'room').map(c => Object.assign(c, {cell: g}));
   }

@@ -162,3 +162,55 @@ body.padmode .klabel{display:none}body.padmode .kmini{height:30vh}
 button.kpl-t{background:none;border:0;padding:0;color:inherit;cursor:pointer}
 button.kpl-t small{color:var(--tx2)}
 .kmm button.kroom span{margin-left:0}
+/* ===== 2.0 neuer Messbildschirm ===== */
+.kseg{display:flex;border:1px solid var(--line2);border-radius:999px;padding:3px;margin:0 0 12px}
+.kseg button{flex:1;padding:8px 0;border-radius:999px;font-size:13.5px;color:var(--tx2)}
+.kseg button.on{background:var(--tx);color:#000;font-weight:500}
+body.mmode #v-mess{overflow:hidden}
+body.mmode .kseg{position:fixed;left:14px;right:14px;top:calc(var(--toph) + 2px);z-index:8;margin:0;background:var(--bg)}
+.mfull{position:fixed;left:0;right:0;top:calc(var(--toph) + 46px);bottom:var(--navh);display:flex;flex-direction:column;background:var(--bg);z-index:7}
+.mstat{display:flex;align-items:baseline;gap:10px;padding:6px 16px 6px;text-align:left;width:100%}
+.mstat b{font-weight:500;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:55%}
+.mstat span{font-size:12.5px;color:var(--tx2);font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:auto}
+#mLas .kls{margin:0 12px 6px;padding:6px 10px}
+.mmap{flex:1;min-height:0;position:relative;background:#050505;border-top:1px solid var(--line);border-bottom:1px solid var(--line2);touch-action:none;overflow:hidden}
+.mmap .kmap{position:absolute;inset:0}
+.kmap.mm .kimg{opacity:.22}
+.kmap.mm .kz.cur{fill:rgba(255,255,255,.05);stroke:#fff;stroke-width:28}
+.mp .c{fill:#0b0b0b;stroke:#bdbdbd}
+.mp.done .c{stroke:rgba(0,0,0,.55)}
+.mp.skip .c{stroke:var(--warm);stroke-dasharray:60 40}
+.mp.excl .c{stroke:#444;fill:#000}
+.mp.excl path{stroke:#8a8a8a;stroke-linecap:round;fill:none}
+.mp text{text-anchor:middle;font-family:Manrope,system-ui;font-weight:600;pointer-events:none}
+.mp text.n{fill:#d6d6d6;font-weight:500}
+.mp.skip text.n{fill:var(--warm)}
+.mp.far{opacity:.45}
+.mp.now .c{stroke:#fff;stroke-width:46}
+.mp .halo{fill:none;stroke:var(--warm);stroke-width:40;animation:pulse 1.2s ease-in-out infinite}
+.kmap.mm .rl{fill:#fff;font:600 330px Manrope,system-ui;text-anchor:middle;pointer-events:none;paint-order:stroke;stroke:#000;stroke-width:60}
+.mtools{display:flex;gap:6px;padding:7px 10px 0}
+.mt{border:1px solid var(--line2);border-radius:999px;padding:8px 11px;font-size:12.5px;color:var(--tx2)}
+.mt.on{border-color:var(--tx);color:var(--tx)}
+.mt.on.warm{border-color:var(--warm);color:var(--warm)}
+.mt:last-child{margin-left:auto;font-size:16px;padding:5px 13px}
+.mleg{position:absolute;right:8px;top:8px;width:92px;background:rgba(0,0,0,.75);border-radius:8px;padding:5px 7px;display:flex;flex-wrap:wrap;justify-content:space-between;font-size:10px;color:var(--tx2);pointer-events:none}
+.mleg i{width:100%;height:6px;border-radius:3px;margin-bottom:3px}
+.mhint{position:absolute;left:8px;top:8px;font-size:12px;color:var(--warm);background:rgba(0,0,0,.8);border-radius:8px;padding:6px 8px;pointer-events:none}
+.mentry{padding:8px 12px 8px}
+.mrow{display:flex;align-items:center;gap:10px;padding:0 4px}
+.mlab{flex:1;min-width:0;text-align:left}
+.mlab b{display:block;font-size:19px;font-weight:500}
+.mlab small{display:block;font-size:12px;color:var(--tx2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mlab small b{display:inline;font-size:12px;color:var(--tx)}
+.mentry .kmsg{min-height:0;margin:4px 4px;text-align:left;font-size:12.5px}
+.mentry .kpad{grid-template-columns:repeat(7,1fr)}
+.mentry .kk{height:50px}
+.mentry .kk.ok{grid-column:span 2;font-size:14px}
+.kk.more{font-size:22px;color:var(--tx2)}
+.mdone{padding:6px 4px 4px;text-align:left}
+.mdone b{font-weight:500;font-size:16px;display:block}
+.mdone small{color:var(--tx2);font-size:12.5px;display:block;margin:4px 0 2px;line-height:1.4}
+.mdone .big-row{flex-wrap:wrap}
+.mdone .big-row .btn{padding:11px 12px;font-size:13.5px}
+body.mmode #toast{bottom:auto;top:calc(var(--toph) + 96px)}
