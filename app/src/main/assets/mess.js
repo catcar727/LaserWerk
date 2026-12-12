@@ -145,7 +145,10 @@ const MS = (() => {
   function bindMap(el, onTap, opts) {
     const svg = el.querySelector('svg'); if (!svg) return;
     const ptrs = new Map(); let start = null, moved = false;
-    const toMm = (cx, cy) => { const pt = svg.createSVGPoint(); pt.x = cx; pt.y = cy; const m = svg.getScreenCTM(); if (!m) return [0, 0]; const r = pt.matrixTransform(m.inverse()); return [r.x, r.y]; };
+    const rg = svg.querySelector('g.rot');
+    const conv = el => (cx, cy) => { const pt = svg.createSVGPoint(); pt.x = cx; pt.y = cy; const m = el.getScreenCTM(); if (!m) return [0, 0]; const r = pt.matrixTransform(m.inverse()); return [r.x, r.y]; };
+    const toMm = conv(rg || svg), toView = conv(svg);
+    let g2 = null;
     const getVB = () => svg.getAttribute('viewBox').split(' ').map(Number);
     const setVB = v => { svg.setAttribute('viewBox', v.join(' ')); if (opts && opts.store) opts.store(v); else if (!opts || !opts.fixed) S.vb = v; };
     let lpT = null, lpFired = false;
@@ -171,7 +174,20 @@ const MS = (() => {
       }
       if (opts && opts.fixed) return;
       const r = svg.getBoundingClientRect(), v = start.vb;
-      if (cur.length >= 2 && start.pts.length >= 2) {
+      if (cur.length >= 2 && start.pts.length >= 2 && opts && opts.rot && rg) {
+        /* zwei Finger: zoomen, verschieben und drehen um die Fingermitte */
+        const sp = start.pts, ang = (a, b) => Math.atan2(b[1] - a[1], b[0] - a[0]) * 180 / Math.PI;
+        if (!g2) g2 = {a0: rotA(), ang0: ang(sp[0], sp[1]), d0: Math.hypot(sp[0][0] - sp[1][0], sp[0][1] - sp[1][1]), pm: toMm((sp[0][0] + sp[1][0]) / 2, (sp[0][1] + sp[1][1]) / 2), on: false, a: rotA()};
+        let da = ang(cur[0], cur[1]) - g2.ang0; da = ((da + 540) % 360) - 180;
+        if (!g2.on && Math.abs(da) > 12) { g2.on = true; g2.off = da; }
+        g2.a = g2.on ? g2.a0 + da - g2.off : g2.a0;
+        const d1 = Math.hypot(cur[0][0] - cur[1][0], cur[0][1] - cur[1][1]), f = Math.max(0.15, Math.min(6, g2.d0 / (d1 || 1)));
+        const w = Math.max(opts.minW || 1500, Math.min(30000, v[2] * f)), hh = w * v[3] / v[2];
+        const fx = ((cur[0][0] + cur[1][0]) / 2 - r.left) / r.width, fy = ((cur[0][1] + cur[1][1]) / 2 - r.top) / r.height;
+        const V = toV(g2.pm, g2.a), rc = rotC();
+        rg.setAttribute('transform', `rotate(${g2.a} ${rc[0]} ${rc[1]})`);
+        setVB([V[0] - fx * w, V[1] - fy * hh, w, hh]);
+      } else if (cur.length >= 2 && start.pts.length >= 2) {
         const d0 = Math.hypot(start.pts[0][0] - start.pts[1][0], start.pts[0][1] - start.pts[1][1]), d1 = Math.hypot(cur[0][0] - cur[1][0], cur[0][1] - cur[1][1]);
         const f = Math.max(0.15, Math.min(6, d0 / (d1 || 1)));
         const w = Math.max((opts && opts.minW) || 1500, Math.min(30000, v[2] * f)), hh = w * v[3] / v[2];
@@ -187,11 +203,12 @@ const MS = (() => {
       ptrs.delete(e.pointerId);
       if (S.drag) { const d = S.drag; S.drag = null; persist(); if (Object.keys(S.p.meas).length) toast('Grenze geändert – vorhandene Punkte bleiben, wie sie sind'); render(); return; }
       clearTimeout(lpT);
+      if (g2 && ptrs.size < 2) { const gg = g2; g2 = null; if (gg.on && opts.onRotEnd) { ptrs.clear(); start = null; return opts.onRotEnd(gg.a); } }
       if (!moved && !lpFired && start && ptrs.size === 0) { const q = toMm(e.clientX, e.clientY); onTap && onTap(q, start.t); }
       if (ptrs.size === 0) start = null; else start = {vb: getVB(), pts: [...ptrs.values()].map(a => a.slice()), t: null};
     };
     svg.addEventListener('pointerup', end); svg.addEventListener('pointercancel', e => { ptrs.delete(e.pointerId); start = null; S.drag = null; });
-    svg.addEventListener('wheel', e => { e.preventDefault(); const v = getVB(), f = e.deltaY > 0 ? 1.15 : 0.87, q = toMm(e.clientX, e.clientY); setVB([q[0] - (q[0] - v[0]) * f, q[1] - (q[1] - v[1]) * f, v[2] * f, v[3] * f]); }, {passive: false});
+    svg.addEventListener('wheel', e => { e.preventDefault(); const v = getVB(), f = e.deltaY > 0 ? 1.15 : 0.87, q = toView(e.clientX, e.clientY); setVB([q[0] - (q[0] - v[0]) * f, q[1] - (q[1] - v[1]) * f, v[2] * f, v[3] * f]); }, {passive: false});
   }
 
   /* ================= Render ================= */
@@ -385,7 +402,14 @@ const MS = (() => {
     else if (S.tiltBase && Math.hypot(tilt.x - S.tiltBase[0], tilt.y - S.tiltBase[1]) > 0.25) h += `<div class="kls warn">Laser bewegt? Neigung um ${f1(Math.hypot(tilt.x - S.tiltBase[0], tilt.y - S.tiltBase[1]), 2)}° geändert. <button class="btn" data-k="tiltOk">Passt</button></div>`;
     return h;
   }
-  function roomBox(r) { const b = KM.bbox(r.zones.map(z => z.poly)), pad = 450; return [b.x0 - pad, b.y0 - pad, b.x1 - b.x0 + pad * 2, b.y1 - b.y0 + pad * 2]; }
+  /* Kartendrehung im Messbildschirm: Ansicht = um die Planmitte gedrehter Plan */
+  const rotA = () => (S.p && S.p.settings.rot) || 0;
+  function rotC() { const f = fullBox(S.p); return [f[0] + f[2] / 2, f[1] + f[3] / 2]; }
+  function toV(q, a) { a = (a == null ? rotA() : a) * Math.PI / 180; const c = rotC(), x = q[0] - c[0], y = q[1] - c[1]; return [c[0] + x * Math.cos(a) - y * Math.sin(a), c[1] + x * Math.sin(a) + y * Math.cos(a)]; }
+  function viewBoxOf(polys, pad) { const b = KM.bbox(polys.map(pl => pl.map(q => toV(q)))); return [b.x0 - pad, b.y0 - pad, b.x1 - b.x0 + pad * 2, b.y1 - b.y0 + pad * 2]; }
+  function fitAspect(v, el) { const W = el.clientWidth || 360, H = el.clientHeight || 400, k = W / H; let [x, y, w, h] = v;
+    if (w / h < k) { const nw = h * k; x -= (nw - w) / 2; w = nw; } else { const nh = w / k; y -= (nh - h) / 2; h = nh; } return [x, y, w, h]; }
+  function roomBoxOld(r) { const b = KM.bbox(r.zones.map(z => z.poly)), pad = 450; return [b.x0 - pad, b.y0 - pad, b.x1 - b.x0 + pad * 2, b.y1 - b.y0 + pad * 2]; }
   const ptR = pt => Math.max(120, Math.min(300, KM.cellOf(S.p, pt) * 0.34));
   /* Karte für den Messbildschirm: große Punkte, gemessene sofort eingefärbt und mit Wert */
   function measSVG(vb, an, cur) {
@@ -393,6 +417,8 @@ const MS = (() => {
     const over = !!S.overview;
     let s = `<svg class="kmap mm" viewBox="${vb.join(' ')}" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet">`;
     s += '<defs><pattern id="hatch" width="160" height="160" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M0 0V160" stroke="#7d7d7d" stroke-width="30"/></pattern></defs>';
+    const A = rotA(), rc = rotC(), back = (x, y) => A ? ` transform="rotate(${-A} ${x} ${y})"` : '';
+    s += `<g class="rot" transform="rotate(${A} ${rc[0]} ${rc[1]})">`;
     s += `<image class="kimg" href="${im.src}" x="${-c.px[0] * kx}" y="${-c.px[1] * ky}" width="${im.w * kx}" height="${im.h * ky}" preserveAspectRatio="none"/>`;
     p.rooms.forEach(r => r.zones.forEach(z => { s += `<polygon class="kz${r.id === p.pos.room ? ' cur' : ' dim'}${r.measure === false ? ' off' : ''}${r.exclude ? ' xr' : ''}" points="${z.poly.map(q => q.join(',')).join(' ')}"/>`; }));
     p.rooms.forEach(r => (r.excl || []).forEach(e => { s += `<polygon class="kex" points="${e.poly.map(q => q.join(',')).join(' ')}"/>`; }));
@@ -407,17 +433,17 @@ const MS = (() => {
       else if (m) {
         const d = it ? it.d : null, t = d == null ? null : an.diff ? (an.maxD - d) / an.diff : 0.5;
         g += `<circle class="c" cx="${pt.x}" cy="${pt.y}" r="${R}" style="fill:${t == null ? '#555' : ramp(t)}" stroke-width="${R * 0.1}"/>`;
-        if (!over) g += `<text x="${pt.x}" y="${pt.y + R * 0.25}" font-size="${R * 0.72}" fill="${t != null && t > 0.55 ? '#000' : '#fff'}">${d != null ? d : m.raw}</text>`;
+        if (!over) g += `<text${back(pt.x, pt.y)} x="${pt.x}" y="${pt.y + R * 0.25}" font-size="${R * 0.72}" fill="${t != null && t > 0.55 ? '#000' : '#fff'}">${d != null ? d : m.raw}</text>`;
       } else {
         g += `<circle class="c" cx="${pt.x}" cy="${pt.y}" r="${R}" stroke-width="${R * 0.1}"/>`;
-        if (!over) g += `<text class="n" x="${pt.x}" y="${pt.y + R * 0.3}" font-size="${R * 0.85}">${no}</text>`;
+        if (!over) g += `<text class="n"${back(pt.x, pt.y)} x="${pt.x}" y="${pt.y + R * 0.3}" font-size="${R * 0.85}">${no}</text>`;
       }
       s += g + '</g>';
     });
     if (S.exA) s += `<circle cx="${S.exA[0]}" cy="${S.exA[1]}" r="110" style="fill:var(--warm)"/>`;
     if (over) p.rooms.forEach(r => { const z = r.zones.slice().sort((a, b) => KM.polyArea(b.poly) - KM.polyArea(a.poly))[0], b = KM.bbox([z.poly]), pts = p.points.filter(x => x.room === r.id && x.status !== 'excl');
-      s += `<text class="rl" x="${(b.x0 + b.x1) / 2}" y="${(b.y0 + b.y1) / 2 + 120}">${esc(r.code)} ${pts.filter(x => x.status === 'done').length}/${pts.length}</text>`; });
-    return s + '</svg>';
+      s += `<text class="rl"${back((b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2)} x="${(b.x0 + b.x1) / 2}" y="${(b.y0 + b.y1) / 2 + 120}">${esc(r.code)} ${pts.filter(x => x.status === 'done').length}/${pts.length}</text>`; });
+    return s + '</g></svg>';
   }
   function rMess(an) {
     const p = S.p, pt = curPoint();
@@ -427,18 +453,20 @@ const MS = (() => {
     const rm = an.all.filter(i => i.room === r && i.d != null && i.pt.status !== 'excl');
     const dRoom = rm.length > 1 ? Math.max(...rm.map(i => i.d)) - Math.min(...rm.map(i => i.d)) : null;
     /* Kartenausschnitt: Raum einpassen bei Raumwechsel, sonst Zoom des Nutzers behalten */
-    if (S.overview) S.mvb = fullBox(p);
+    if (S.overview) S.mvb = viewBoxOf(p.rooms.flatMap(x => x.zones.map(z => z.poly)), 300);
     else {
       /* bei mehrteiligen oder sehr langen Räumen auf die Teilfläche des aktuellen Punkts zoomen */
       const zi = pt && r.zones.length > 1 ? r.zones.findIndex(z => KM.pip([pt.x, pt.y], z.poly)) : -1, key = r.id + ':' + zi;
       if (!S.mvb || S.mvbRoom !== key) {
-        let v = zi >= 0 ? roomBox({zones: [r.zones[zi]]}) : roomBox(r);
-        if (v[2] > 7000 && pt) { const x = Math.max(v[0], Math.min(v[0] + v[2] - 7000, pt.x - 3500)); v = [x, v[1], 7000, v[3]]; }
+        let v = viewBoxOf(zi >= 0 ? [r.zones[zi].poly] : r.zones.map(z => z.poly), 450);
+        if (pt) { const q = toV([pt.x, pt.y]);
+          if (v[2] > 7000) v = [Math.max(v[0], Math.min(v[0] + v[2] - 7000, q[0] - 3500)), v[1], 7000, v[3]];
+          if (v[3] > 9000) v = [v[0], Math.max(v[1], Math.min(v[1] + v[3] - 9000, q[1] - 4500)), v[2], 9000]; }
         S.mvb = v; S.mvbRoom = key;
       }
     }
-    if (pt && !S.overview) { const v = S.mvb, mx = v[2] * 0.08, my = v[3] * 0.08;
-      if (pt.x < v[0] + mx || pt.x > v[0] + v[2] - mx || pt.y < v[1] + my || pt.y > v[1] + v[3] - my) S.mvb = [pt.x - v[2] / 2, pt.y - v[3] / 2, v[2], v[3]]; }
+    if (pt && !S.overview) { const v = S.mvb, mx = v[2] * 0.08, my = v[3] * 0.08, q = toV([pt.x, pt.y]);
+      if (q[0] < v[0] + mx || q[0] > v[0] + v[2] - mx || q[1] < v[1] + my || q[1] > v[1] + v[3] - my) S.mvb = [q[0] - v[2] / 2, q[1] - v[3] / 2, v[2], v[3]]; }
     const m = pt ? p.meas[pt.id] : null, it = pt ? an.all.find(i => i.pt === pt) : null;
     let info = '';
     if (pt) {
@@ -467,10 +495,11 @@ const MS = (() => {
         <div class="mleg"><i style="background:linear-gradient(90deg,${VIR.join(',')})"></i><span>tief</span><span>hoch</span></div>
         ${S.exM ? `<div class="mhint tap">${S.exA ? 'Gegenüberliegende Ecke antippen' : 'Bereich ausschließen: erste Ecke antippen'} · <button data-k="exCancel">Abbrechen</button></div>` : addMode() ? '<div class="mhint">Freie Stelle antippen = neuer Punkt</div>' : ''}
       </div>
-      <div class="mtools"><button class="mt${S.overview ? ' on' : ''}" data-k="ovw">${S.overview ? 'Zum Raum' : 'Übersicht'}</button><button class="mt${addMode() ? ' on warm' : ''}" data-k="addMode">＋ Punkt</button><button class="mt${autoNext() ? ' on' : ''}" data-k="auto">Auto-weiter</button><button class="mt" data-k="undo" aria-label="Rückgängig">↶</button></div>
+      <div class="mtools"><button class="mt${S.overview ? ' on' : ''}" data-k="ovw">${S.overview ? 'Zum Raum' : 'Übersicht'}</button><button class="mt${addMode() ? ' on warm' : ''}" data-k="addMode">＋ Punkt</button><button class="mt${autoNext() ? ' on' : ''}" data-k="auto">Auto ›</button><button class="mt" data-k="rot" aria-label="Karte drehen">⟳</button><button class="mt" data-k="undo" aria-label="Rückgängig">↶</button></div>
       <div class="mentry">${entry}</div></div>`;
     padLayout();
-    bindMap($('#mMap'), measTap, {store: v => { S.mvb = v; }, onLong: (q, t) => { const n = nearest(q); if (n) { selectPt(n, true); moreSheet(); } }, minW: 700});
+    { const el = $('#mMap'), sv = el.querySelector('svg'); S.mvb = fitAspect(S.mvb, el); sv.setAttribute('viewBox', S.mvb.join(' ')); sv.setAttribute('preserveAspectRatio', 'none'); }
+    bindMap($('#mMap'), measTap, {rot: true, onRotEnd: a => { S.p.settings.rot = ((Math.round(a) % 360) + 360) % 360; persist(); render(); }, store: v => { S.mvb = v; }, onLong: (q, t) => { const n = nearest(q); if (n) { selectPt(n, true); moreSheet(); } }, minW: 700});
   }
   function nearest(q) {
     const p = S.p, thr = Math.max(380, (S.mvb ? S.mvb[2] : 5000) / 9); let best = null, bd = thr;
@@ -975,6 +1004,7 @@ const MS = (() => {
       case 'moveLaser': { const cs = KM.session(p, p.curSession); if (cs && !cs.verified) return verifySheet(); return moveWizard(0); }
       case 'redoExcl': { p.points.forEach(x => { if (x.room === p.pos.room && x.status === 'excl') reactivate(x.id); }); p.pos.cur = null; persist(); return render(); }
       case 'more': return moreSheet();
+      case 'rot': p.settings.rot = (Math.round(rotA() / 90) * 90 + 90) % 360; S.mvb = null; persist(); return render();
       case 'exArea': S.exM = true; S.exA = null; S.overview = false; return render();
       case 'exCancel': S.exM = false; S.exA = null; return render();
       case 'exRoom': { const r = roomById(p.pos.room); if (r) { r.exclude = !r.exclude; persist(); toast(r.name + (r.exclude ? ' zählt nicht mehr mit' : ' zählt wieder mit')); } return render(); }

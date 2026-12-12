@@ -1,4 +1,4 @@
-{"app":"LaserWerk","package":"de.hitzler.laserwerk","version":"2.3","versionCode":18,
- "url":"https://raw.githubusercontent.com/catcar727/LaserWerk/main/apk/laserwerk-2.3-release.apk",
- "size":345473,"sha256":"8d35a18835f4653b995c8156e966935dc5b8bf385a70bf4801d5b33b935b477c","date":"2026-12-12",
- "notes":"Räume und Bereiche ausschließen: unter ⋯ im Messbildschirm „Bereich ausschließen“ (zwei Ecken antippen) oder „Ganzen Raum ausschließen“. Werte bleiben gespeichert, zählen aber nicht mehr mit."}
+{"app":"LaserWerk","package":"de.hitzler.laserwerk","version":"2.4","versionCode":19,
+ "url":"https://raw.githubusercontent.com/catcar727/LaserWerk/main/apk/laserwerk-2.4-release.apk",
+ "size":345473,"sha256":"89efa2cb72442bcc0f20b91ee4ff07b7bfe0678be1861daabcb3c3474e5d200b","date":"2026-12-12",
+ "notes":"Karte drehen: im Messbildschirm frei mit zwei Fingern oder in 90°-Schritten mit ⟳. Zahlen bleiben aufrecht."}
