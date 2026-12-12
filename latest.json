@@ -1,4 +1,4 @@
-{"app":"LaserWerk","package":"de.hitzler.laserwerk","version":"1.4","versionCode":5,
- "url":"https://raw.githubusercontent.com/catcar727/laserwerk/main/apk/laserwerk-1.4-release.apk",
- "size":329089,"sha256":"cbd640639986444aff0a7df36c99661d641f72260b5f923d69b35e994afe4e4c","date":"2026-12-07",
- "notes":"Neu seit 1.3: Bereich Messen – Bodenvermessung mit Grundriss, Raster, Messmodus, Heatmap, Schichtdicke, Materialrechner und Export für ChatGPT/Claude. Updates jetzt direkt aus diesem Repo."}
+{"app":"LaserWerk","package":"de.hitzler.laserwerk","version":"1.5","versionCode":6,
+ "url":"https://raw.githubusercontent.com/catcar727/LaserWerk/main/apk/laserwerk-1.5-release.apk",
+ "size":333185,"sha256":"bee811538c69411d3d36fb26e4ce8d97e72dc4051121c16c020cec035ba02218","date":"2026-12-12",
+ "notes":"Grobe Übersicht: etwa 10–50 Punkte pro Raum statt festem Raster. Neuer Knopf „Raum fertig“ im Messmodus – keine feste Punktzahl mehr nötig. Später aufs feste Raster wechseln, Messwerte bleiben."}

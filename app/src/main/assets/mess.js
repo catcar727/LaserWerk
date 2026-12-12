@@ -107,9 +107,9 @@ const MS = (() => {
     });
     /* Heatmap-Zellen */
     if (o.heat) {
-      const an = o.an, hv = o.hv, [lo, hi] = heatRange(hv, an), g = p.grid.g;
+      const an = o.an, hv = o.hv, [lo, hi] = heatRange(hv, an);
       hv.forEach(h => {
-        const x = h.i.pt.x - g / 2, y = h.i.pt.y - g / 2;
+        const g = KM.cellOf(p, h.i.pt), x = h.i.pt.x - g / 2, y = h.i.pt.y - g / 2;
         const fill = h.v == null ? '#262626' : h.cut ? '#e5674f' : ramp((h.v - lo) / (hi - lo || 1));
         s += `<rect class="hc${h.est ? ' est' : ''}" data-hp="${h.i.pt.id}" x="${x}" y="${y}" width="${g}" height="${g}" fill="${fill}" clip-path="url(#cl-${h.i.room.id})"/>`;
         if (h.est) s += `<rect x="${x}" y="${y}" width="${g}" height="${g}" fill="url(#hatchE)" clip-path="url(#cl-${h.i.room.id})" pointer-events="none"/>`;
@@ -225,9 +225,13 @@ const MS = (() => {
       <p class="muted ks">Vorgabe aus dem Plan: 16,46 m oben, 9,08 m links. Miss beide Maße vor Ort nach und trag sie hier ein. Exakte Maße nicht aus Bildpixeln ableiten.</p><button class="btn ${c.calib ? '' : 'solid'} wide" data-k="calib">${c.calib ? 'Erneut übernehmen' : 'Übernehmen & bestätigen'}</button>`);
     h += sec('2 · Grenzen & Hindernisse', ok(c.bounds), `<p class="muted ks">Prüfe Raumgrenzen und die Lage der Treppe vor Ort. Treppenstufen, Schächte und Einbauten als Ausschluss zeichnen. Die bestehende Wand zwischen Flur und Treppe ist rot markiert – die Punkte führen links um sie herum.</p>
       <button class="btn ${c.bounds ? '' : 'solid'} wide" data-k="bounds">${c.bounds ? 'Bestätigt' : 'Grenzen bestätigen'}</button>`);
-    h += sec('3 · Raster', ok(c.grid) + ' · ' + p.points.length + ' Punkte', `<div class="chips">${[250, 500, 750, 1000].map(g => `<button class="chip ${p.grid.g === g ? 'on' : ''}" data-grid="${g}">${g / 10} cm</button>`).join('')}</div>
-      <div class="f2"><div><label>Ursprung X (mm)</label><input class="inp" id="gOx" inputmode="numeric" value="${p.grid.ox}"></div><div><label>Ursprung Y (mm)</label><input class="inp" id="gOy" inputmode="numeric" value="${p.grid.oy}"></div></div>
-      <p class="muted ks">Raster neu erzeugen behält alle gemessenen, übersprungenen, ausgeschlossenen und Zusatzpunkte samt Nummer. Nur offene Rasterpunkte werden ersetzt.</p><button class="btn ${c.grid ? '' : 'solid'} wide" data-k="grid">${p.points.length ? 'Raster neu erzeugen' : 'Punkte erzeugen'}</button>`);
+    const room = KM.gridMode(p) === 'room';
+    h += sec('3 · Punkte', ok(c.grid) + ' · ' + p.points.length + ' Punkte', `<div class="chips"><button class="chip ${room ? 'on' : ''}" data-gmode="room">Grobe Übersicht</button><button class="chip ${room ? '' : 'on'}" data-gmode="raster">Festes Raster</button></div>` +
+      (room ? `<div class="fb-l">Punkte pro Raum</div><div class="chips">${[10, 15, 20, 30, 50].map(n => `<button class="chip ${p.grid.perRoom === n ? 'on' : ''}" data-per="${n}">${n}</button>`).join('')}<input class="inp kper" id="gPer" inputmode="numeric" value="${p.grid.perRoom || 20}" aria-label="Eigene Anzahl"></div>
+        <p class="muted ks">LaserWerk verteilt in jedem Raum etwa so viele Punkte gleichmäßig – kleine Räume dichter, große weiter auseinander. Ideal für einen schnellen Überblick. Fürs genaue Ausgleichen später auf „Festes Raster“ wechseln: Deine Messwerte bleiben erhalten.</p>`
+      : `<div class="chips">${[250, 500, 750, 1000].map(g => `<button class="chip ${p.grid.g === g ? 'on' : ''}" data-grid="${g}">${g / 10} cm</button>`).join('')}</div>
+      <div class="f2"><div><label>Ursprung X (mm)</label><input class="inp" id="gOx" inputmode="numeric" value="${p.grid.ox}"></div><div><label>Ursprung Y (mm)</label><input class="inp" id="gOy" inputmode="numeric" value="${p.grid.oy}"></div></div>`) + `
+      <p class="muted ks">Im Messmodus kannst du mit „Raum fertig“ jederzeit zum nächsten Raum springen – es muss nicht jeder Punkt gemessen werden. Punkte neu erzeugen behält alle gemessenen, übersprungenen, ausgeschlossenen und Zusatzpunkte samt Nummer. Nur offene Rasterpunkte werden ersetzt.</p><button class="btn ${c.grid ? '' : 'solid'} wide" data-k="grid">${p.points.length ? 'Raster neu erzeugen' : 'Punkte erzeugen'}</button>`);
     h += sec('4 · Räume & Reihenfolge', '', p.roomOrder.map((id, i) => { const r = roomById(id), n = p.points.filter(x => x.room === id).length; return `<div class="rowx"><div class="l">${esc(r.code)} · ${esc(r.name)}<small>${n} Punkte · ${m2(r.area)}${r.level ? '' : ' · nicht nivellieren'}${r.zones.length > 1 ? ' · ' + r.zones.length + ' Teilflächen' : ''}</small></div><button class="ring-btn small" data-up="${i}" aria-label="Nach oben"><svg viewBox="0 0 24 24"><path d="M7 14l5-5 5 5"/></svg></button><button class="btn" data-room="${id}">Ändern</button></div>`; }).join('') + '<p class="muted ks">Gemessen wird raumweise in Schlangenlinien. Start im offenen Bereich (FT).</p>');
     h += sec('5 · Laserreferenz', ok(c.ref), `<label class="muted" style="font-size:11.5px">Beschreibung der Referenz</label><input class="inp" id="rDesc" placeholder="z. B. Linie ca. 1 m über Boden, Markierung an 4 Wänden" value="${esc(p.ref.desc)}">
       <div class="f2"><div><label>Ungefähre Höhe (mm)</label><input class="inp" id="rH" inputmode="numeric" value="${p.ref.heightMm}"></div><div><label>Plausibel von–bis (mm)</label><input class="inp" id="rPl" inputmode="numeric" value="${p.plaus.min}–${p.plaus.max}"></div></div>
@@ -347,7 +351,7 @@ const MS = (() => {
     const b = KM.bbox(r.zones.map(z => z.poly)), pad = 500, vb = [b.x0 - pad, b.y0 - pad, b.x1 - b.x0 + pad * 2, b.y1 - b.y0 + pad * 2];
     const m = p.meas[pt.id];
     /* Position: Reihe/Platz und Abstände zu den Raumkanten */
-    const g = p.grid.g, row = rp.filter(x => Math.abs(x.y - pt.y) < g / 2).sort((a, c) => a.x - c.x), place = row.indexOf(pt) + 1;
+    const g = KM.cellOf(p, pt), row = rp.filter(x => Math.abs(x.y - pt.y) < g / 2).sort((a, c) => a.x - c.x), place = row.indexOf(pt) + 1;
     const rowNo = [...new Set(rp.map(x => Math.round(x.y / (g / 2))))].sort((a, c) => a - c).indexOf(Math.round(pt.y / (g / 2))) + 1;
     const dl = (pt.x - b.x0) / 1000, dt = (pt.y - b.y0) / 1000, dr = (b.x1 - pt.x) / 1000, db = (b.y1 - pt.y) / 1000;
     let h = laserStrip();
@@ -362,6 +366,7 @@ const MS = (() => {
       <div id="mMsg" class="kmsg"></div>
       <button class="btn solid wide big" data-k="save">Speichern &amp; weiter</button>
       <div class="big-row"><button class="btn" data-k="skip">Überspringen</button><button class="btn" data-k="last">Letzten bearbeiten</button><button class="btn" data-k="undo">Rückgängig</button></div>
+      <button class="btn wide" data-k="roomDone">Raum fertig – weiter zum nächsten Raum</button>
       <div class="muted ks" style="text-align:center">${S.ret ? 'Korrektur · danach zurück zu ' + esc((ptById(S.ret) || {}).label || '') : nx ? 'Nächster: ' + esc(nx.label) + (nx.room !== r.id ? ' · ' + esc(roomById(nx.room).name) : '') : 'Letzter offener Punkt'}</div>
     </div>`;
     tabEl().innerHTML = h;
@@ -480,7 +485,7 @@ const MS = (() => {
   function rMat(an) {
     const p = S.p, mt = p.mat;
     const fld = (k, l, u) => `<div><label>${l}${u ? ' (' + u + ')' : ''}</label><input class="inp" data-mat="${k}" inputmode="decimal" value="${mt[k] != null ? f1(mt[k], k === 'price' || k === 'cons' ? 2 : 1).replace(/,0+$/, '') : ''}"></div>`;
-    let h = an.final ? '' : `<div class="kls warn">Vorläufige Schätzung: ${Math.round(an.coverage * 100)} % gemessen${an.locked.length ? ', Session ungeprüft' : ''}. Keine verbindliche Bestellmenge ohne vollständige Vermessung.</div>`;
+    let h = an.final ? '' : `<div class="kls warn">Vorläufige Schätzung: ${an.coarse ? 'grobe Übersicht mit ca. ' + p.grid.perRoom + ' Punkten pro Raum, ' : ''}${Math.round(an.coverage * 100)} % gemessen${an.locked.length ? ', Session ungeprüft' : ''}. Keine verbindliche Bestellmenge ohne vollständige Vermessung im festen Raster.</div>`;
     h += sec('Produkt', '', `<input class="inp" data-mat="product" placeholder="Produktname (optional)" value="${esc(mt.product || '')}"><div class="f2">${fld('cons', 'Verbrauch', 'kg/m²/mm')}${fld('bag', 'Sackgewicht', 'kg')}${fld('price', 'Preis je Sack', '€')}${fld('reserve', 'Reserve', '%')}${fld('minLayer', 'Mindestschicht', 'mm')}${fld('maxLayer', 'Max. Schicht', 'mm')}</div>`);
     h += sec('Je Raum', '', an.rooms.map(o => `<div class="rowx"><div class="l">${esc(o.room.code)} · ${esc(o.room.name)}<small>${m2(o.area)} · ${Math.round(o.coverage * 100)} % gemessen${o.meanLayer != null ? ' · Ø ' + f1(o.meanLayer, 1) + ' mm' : ''}${o.room.finish ? ' · Aufbau ' + o.room.finish + ' mm' : ''}${o.room.level ? '' : ' · ausgenommen'}</small></div><span>${o.kg != null ? f1(o.kg, 0) + ' kg' : '–'}</span><button class="btn" data-room="${o.room.id}">Ändern</button></div>`).join(''));
     h += `<div class="kstats"><div><b>${f1(an.kg, 0)}</b><small>kg Masse</small></div><div><b>${f1(an.kgRes, 0)}</b><small>kg mit ${f1(mt.reserve, 0)} % Reserve</small></div><div><b>${an.bags}</b><small>Säcke à ${f1(mt.bag, 0)} kg</small></div><div><b>${mt.price ? f1(an.cost, 2) + ' €' : '–'}</b><small>Kosten</small></div></div>
@@ -510,7 +515,7 @@ const MS = (() => {
       <defs><linearGradient id="lg">${VIR.map((c, i) => `<stop offset="${i / (VIR.length - 1)}" stop-color="${c}"/>`).join('')}</linearGradient></defs><rect width="900" height="36" y="10" fill="url(#lg)"/>
       ${ticks.map((t, i) => `<text x="${i * 900 / steps}" y="84" fill="#ccc" font-family="sans-serif" font-size="26" text-anchor="middle">${Math.round(t)}</text>`).join('')}
       <rect x="1000" y="10" width="36" height="36" fill="#262626" stroke="#555"/><text x="1050" y="38" fill="#ccc" font-family="sans-serif" font-size="26">nicht gemessen</text>
-      <text x="0" y="140" fill="#888" font-family="sans-serif" font-size="24">${esc(p.name)} · ${new Date().toLocaleDateString('de-DE')} · Raster ${p.grid.g / 10} cm · ${Math.round(an.coverage * 100)} % gemessen · Δ ${an.diff} mm · LaserWerk ${VER}</text></g>`;
+      <text x="0" y="140" fill="#888" font-family="sans-serif" font-size="24">${esc(p.name)} · ${new Date().toLocaleDateString('de-DE')} · ${KM.gridMode(p) === 'room' ? 'Übersicht ' + p.grid.perRoom + ' Punkte/Raum' : 'Raster ' + p.grid.g / 10 + ' cm'} · ${Math.round(an.coverage * 100)} % gemessen · Δ ${an.diff} mm · LaserWerk ${VER}</text></g>`;
     return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><rect width="${W}" height="${H}" fill="#000"/><style>${css}</style>
       <text x="60" y="60" fill="#fff" font-family="sans-serif" font-size="40" font-weight="300">${mode === 'height' ? 'Heatmap Bodenhöhe' : 'Heatmap Schichtdicke'} – ${esc(p.name)}</text>
       <svg x="0" y="80" width="${W}" height="${H - 330}" viewBox="${fb.join(' ')}">${inner}</svg>${lg}</svg>`;
@@ -528,7 +533,7 @@ const MS = (() => {
     const L = [`# Bodenvermessung – ${p.name}${p.demo ? ' (DEMO, keine echten Werte)' : ''}`, '', `Erstellt mit LaserWerk ${VER} am ${d.toLocaleString('de-DE')}.`, '',
       '## Methode', '- Messwert d = Abstand vom Boden bis zur horizontalen Laserlinie in mm. **Kleinerer Wert = höherer Boden.**',
       '- Koordinaten x/y in mm, Ursprung oben links am Gebäude, x nach rechts, y nach unten.',
-      `- Raster ${p.grid.g / 10} cm, Ursprung (${p.grid.ox}, ${p.grid.oy}) mm. Laserreferenz: ${p.ref.desc || '–'} (ca. ${p.ref.heightMm} mm).`,
+      (KM.gridMode(p) === 'room' ? `- Grobe Übersicht: ca. ${p.grid.perRoom} Punkte pro Raum, gleichmäßig verteilt (Abstand je Raum siehe Spalte raster_mm). Laserreferenz:` : `- Raster ${p.grid.g / 10} cm, Ursprung (${p.grid.ox}, ${p.grid.oy}) mm. Laserreferenz:`) + ` ${p.ref.desc || '–'} (ca. ${p.ref.heightMm} mm).`,
       '- Normalisiert: d_norm = d_roh + Offset der Laser-Session (Offset = Kontrollpunkt Referenz − Kontrollpunkt Session).',
       `- Zielabstand z = ${an.zAuto ? 'höchster Punkt − Mindestschicht' : 'manuell festgelegt'}; Schicht je Punkt = d_norm − Bodenaufbau des Raums − z.`, '',
       '## Ergebnis', `- Abdeckung: ${Math.round(an.coverage * 100)} %${an.final ? '' : ' – **vorläufig**'}${an.locked.length ? ' – gesperrte Session: ' + an.locked.join(', ') : ''}`];
@@ -629,6 +634,8 @@ const MS = (() => {
     const tb = t.closest('[data-tab]'); if (tb) { S.tab = tb.dataset.tab; S.mode = S.tab === 'plan' ? S.mode : 'view'; return render(); }
     const md = t.closest('[data-mode]'); if (md) { S.mode = md.dataset.mode; S.excA = null; S.moveId = null; return render(); }
     const gr = t.closest('[data-grid]'); if (gr) { p.grid.g = +gr.dataset.grid; p.confirm.grid = false; persist(); return render(); }
+    const gm = t.closest('[data-gmode]'); if (gm) { p.grid.mode = gm.dataset.gmode; if (!p.grid.perRoom) p.grid.perRoom = 20; p.confirm.grid = false; persist(); return render(); }
+    const pr = t.closest('[data-per]'); if (pr) { p.grid.perRoom = +pr.dataset.per; p.confirm.grid = false; persist(); return render(); }
     const up = t.closest('[data-up]'); if (up) { const i = +up.dataset.up; if (i > 0) { const o = p.roomOrder; [o[i - 1], o[i]] = [o[i], o[i - 1]]; KM.orderPoints(p); persist(); } return render(); }
     const rm = t.closest('[data-room]'); if (rm) return roomSheet(rm.dataset.room);
     const fs = t.closest('[data-fst]'); if (fs) { S.fst = fs.dataset.fst; return render(); }
@@ -652,7 +659,8 @@ const MS = (() => {
       }
       case 'bounds': p.confirm.bounds = true; persist(); return render();
       case 'grid': {
-        const ox = parseInt($('#gOx').value, 10), oy = parseInt($('#gOy').value, 10); if (isFinite(ox)) p.grid.ox = ox; if (isFinite(oy)) p.grid.oy = oy;
+        if ($('#gOx')) { const ox = parseInt($('#gOx').value, 10), oy = parseInt($('#gOy').value, 10); if (isFinite(ox)) p.grid.ox = ox; if (isFinite(oy)) p.grid.oy = oy; }
+        if ($('#gPer')) { const n = parseInt($('#gPer').value, 10); if (n >= 1 && n <= 300) p.grid.perRoom = n; }
         const r = KM.generateGrid(p); p.confirm.grid = true;
         if (!persist()) return toast('Speichern fehlgeschlagen');
         toast(r.added + ' neue Punkte' + (r.kept ? ' · ' + r.kept + ' behalten' : '') + (r.removed ? ' · ' + r.removed + ' offene ersetzt' : '')); return render();
@@ -662,6 +670,15 @@ const MS = (() => {
       case 'save': return saveCur();
       case 'skip': { const pt = curPoint(); if (!pt) return; KM.setStatus(p, pt.id, 'skip'); const nx = S.ret ? ptById(S.ret) : KM.nextOpen(p, pt.id); S.ret = null; p.pos.cur = nx ? nx.id : null; if (!persist()) toast('Speichern fehlgeschlagen'); toast(pt.label + ' übersprungen'); return render(); }
       case 'last': return lastEdit();
+      case 'roomDone': {
+        const pt = curPoint(); if (!pt) return; const r = roomById(pt.room);
+        const open = p.points.filter(x => x.room === r.id && x.status === 'open').length;
+        if (open > 1 && !confirm(r.name + ' beenden? ' + open + ' offene Punkte werden ausgelassen – du kannst sie unter „Werte“ später wieder öffnen.')) return;
+        KM.finishRoom(p, r.id);
+        const nx = KM.nextOpen(p, pt.id); p.pos.cur = nx ? nx.id : null; S.ret = null;
+        if (!persist()) toast('Speichern fehlgeschlagen'); else toast(r.name + ' fertig' + (nx ? ' · weiter in ' + roomById(nx.room).name : ''));
+        return render();
+      }
       case 'undo': return doUndo();
       case 'tiltOk': S.tiltBase = tilt ? [tilt.x, tilt.y] : null; return render();
       case 'verify': return verifySheet();

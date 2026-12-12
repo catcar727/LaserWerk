@@ -4,7 +4,7 @@
 const N = window.N || null;
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const esc = t => String(t == null ? '' : t).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
-const VER = N ? N.version() : '1.4';
+const VER = N ? N.version() : '1.5';
 const APP = 'LaserWerk', UPD_REPO = 'catcar727/laserwerk';
 const UPD_URL = 'https://raw.githubusercontent.com/' + UPD_REPO + '/main/latest.json';
 const LS = {
@@ -843,6 +843,8 @@ const INTRO = [
   {art: 'feedback', t: 'Feedback & Updates', p: 'Unten in der Leiste: Feedback mit Vorauswahl und Einstellungen. Neue Versionen findet LaserWerk bei jedem Öffnen selbst.'}
 ];
 const NEWS = [
+  {v: '1.5', art: 'grid', t: 'Grobe Übersicht', p: 'Unter Messen → Plan → Punkte jetzt „Grobe Übersicht“ wählen: etwa 10, 20, 30 oder 50 Punkte pro Raum, gleichmäßig verteilt. Für genaue Werte später aufs feste Raster wechseln – gemessene Punkte bleiben.'},
+  {v: '1.5', art: 'learn', t: 'Raum fertig', p: 'Im Messmodus springst du mit „Raum fertig“ jederzeit in den nächsten Raum. Keine feste Punktzahl mehr – die Auswertung nimmt, was gemessen ist.'},
   {v: '1.4', art: 'feedback', t: 'Updates direkt von GitHub', p: 'LaserWerk sucht bei jedem Start im Repo catcar727/laserwerk nach neuen Versionen und installiert sie auf Wunsch selbst – danach öffnet sich die App wieder.'},
   {v: '1.3', art: 'grid', t: 'Neu: Boden vermessen', p: 'Der Bereich „Messen“ führt dich Punkt für Punkt durch deinen Keller: Grundriss mit Raster, Abstand zur Laserlinie eintippen, „Speichern & weiter“. Mit Korrektur, Rückgängig und Fortsetzen nach Neustart.'},
   {v: '1.3', art: 'tilt', t: 'Heatmap & Auswertung', p: 'Bodenhöhe und Schichtdicke als Heatmap, höchster und tiefster Punkt, Zielhöhe, Abtrag-Stellen und Laser-Sessions mit Kontrollpunkt.'},

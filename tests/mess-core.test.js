@@ -119,4 +119,30 @@ t('Kalibrierung skaliert Geometrie mit', () => {
   const p = KM.newProject('K'); const x0 = p.rooms[0].zones[0].poly[1][0];
   KM.recalibrate(p, 16460 * 1.01, 9080); assert.strictEqual(p.rooms[0].zones[0].poly[1][0], Math.round(x0 * 1.01));
 });
+t('Grobe Übersicht: etwa 20 Punkte je Raum, jede Teilfläche abgedeckt', () => {
+  const p = KM.newProject('G'); p.grid.mode = 'room'; p.grid.perRoom = 20; KM.generateGrid(p);
+  const counts = p.rooms.map(r => [r.code, p.points.filter(x => x.room === r.id).length]);
+  console.log('   ' + counts.map(c => c.join(' ')).join(', ') + ' · gesamt ' + p.points.length);
+  counts.forEach(([c, n]) => assert(n >= 14 && n <= 28, c + ': ' + n));
+  const ft = p.rooms.find(r => r.code === 'FT');
+  ft.zones.forEach(z => assert(p.points.some(pt => pt.room === ft.id && KM.pip([pt.x, pt.y], z.poly)), 'Zone ohne Punkt: ' + z.n));
+  p.points.forEach(pt => assert(KM.inRoom([pt.x, pt.y], p.rooms.find(r => r.id === pt.room))));
+  assert.strictEqual(new Set(p.points.map(x => x.label)).size, p.points.length);
+});
+t('Umstellen grob → fein behält gemessene Punkte', () => {
+  const p = KM.newProject('G'); p.grid.mode = 'room'; p.grid.perRoom = 10; KM.generateGrid(p);
+  const a = p.points[2]; KM.setMeasurement(p, a.id, 1004);
+  p.grid.mode = 'raster'; p.grid.g = 500; KM.generateGrid(p);
+  const a2 = p.points.find(x => x.id === a.id); assert(a2 && a2.x === a.x && p.meas[a.id].raw === 1004);
+  assert(p.points.length > 400);
+});
+t('Raum fertig: offene Punkte werden ausgelassen und nicht mehr angeboten', () => {
+  const p = KM.newProject('G'); p.grid.mode = 'room'; p.grid.perRoom = 20; KM.generateGrid(p);
+  const ft = p.rooms.find(r => r.code === 'FT'); const first = p.points[0];
+  KM.setMeasurement(p, first.id, 1000);
+  const n = KM.finishRoom(p, ft.id); assert(n > 5);
+  const nx = KM.nextOpen(p, first.id); assert(nx.room !== ft.id);
+  assert(!KM.analyze(p).final, 'grobe Übersicht ist nie endgültig');
+  KM.undo(p); assert.strictEqual(p.points.filter(x => x.room === ft.id && x.status === 'open').length, 1);
+});
 console.log(n + ' Tests bestanden');

@@ -84,22 +84,53 @@
 
   /* ---------- Raster & Reihenfolge ---------- */
   const INSET = 60; // mm Mindestabstand zur Zonen-/Wandkante
-  function gridCandidates(p, r) {
-    const g = p.grid.g, out = [];
+  const MIN_CELL = 250;
+  /* Rasterart: „raster“ = fester Abstand für alle Räume, „room“ = etwa N Punkte je Raum */
+  const gridMode = p => (p.grid && p.grid.mode) || 'raster';
+  function latticeIn(p, r, g, centred) {
+    const out = [];
     r.zones.forEach((z, zi) => {
       const b = bbox([z.poly]);
-      const i0 = Math.ceil((b.x0 - p.grid.ox) / g), i1 = Math.floor((b.x1 - p.grid.ox) / g);
-      const j0 = Math.ceil((b.y0 - p.grid.oy) / g), j1 = Math.floor((b.y1 - p.grid.oy) / g);
+      /* zentriert: Gitter je Teilfläche mittig ausrichten, sonst am Gebäude-Ursprung */
+      const ox = centred ? b.x0 + (((b.x1 - b.x0) % g) + g) / 2 % g : p.grid.ox;
+      const oy = centred ? b.y0 + (((b.y1 - b.y0) % g) + g) / 2 % g : p.grid.oy;
+      const i0 = Math.ceil((b.x0 - ox) / g), i1 = Math.floor((b.x1 - ox) / g);
+      const j0 = Math.ceil((b.y0 - oy) / g), j1 = Math.floor((b.y1 - oy) / g);
+      let n = 0;
       for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
-        const q = [p.grid.ox + i * g, p.grid.oy + j * g];
+        const q = [Math.round(ox + i * g), Math.round(oy + j * g)];
         if (!pip(q, z.poly) || distPoly(q, z.poly) < INSET) continue;
         if ((r.excl || []).some(e => pip(q, e.poly) || distPoly(q, e.poly) < INSET / 2)) continue;
         if (r.zones.some((z2, k) => k < zi && pip(q, z2.poly))) continue;
-        out.push({x: q[0], y: q[1], zone: zi});
+        out.push({x: q[0], y: q[1], zone: zi}); n++;
+      }
+      /* jede Teilfläche bekommt mindestens einen Punkt */
+      if (!n && centred) {
+        const c = [Math.round((b.x0 + b.x1) / 2), Math.round((b.y0 + b.y1) / 2)];
+        if (pip(c, z.poly) && !(r.excl || []).some(e => pip(c, e.poly))) out.push({x: c[0], y: c[1], zone: zi});
       }
     });
     return out;
   }
+  /* Abstand für einen Raum: im Modus „room“ so gewählt, dass möglichst genau N Punkte entstehen */
+  function roomSpacing(p, r) {
+    if (gridMode(p) !== 'room') return p.grid.g;
+    const N = Math.max(1, Math.round(p.grid.perRoom || 20));
+    const area = Math.max(0.1, zoneArea(r)) * 1e6;
+    let best = null;
+    for (let g = Math.max(MIN_CELL, Math.sqrt(area / N) * 1.8); g >= MIN_CELL; g *= 0.96) {
+      const n = latticeIn(p, r, Math.round(g), true).length;
+      const d = Math.abs(n - N) + (n < N ? 0.4 : 0);
+      if (!best || d < best.d) best = {g: Math.round(g), d, n};
+      if (n > N * 1.6) break;
+    }
+    return best ? best.g : p.grid.g;
+  }
+  function gridCandidates(p, r) {
+    const g = roomSpacing(p, r);
+    return latticeIn(p, r, g, gridMode(p) === 'room').map(c => Object.assign(c, {cell: g}));
+  }
+  const cellOf = (p, pt) => pt.cell || p.grid.g;
   function nextLabel(p, r) {
     let n = 0; p.points.forEach(pt => { if (pt.room === r.id) { const m = /-(\d+)$/.exec(pt.label); if (m) n = Math.max(n, +m[1]); } });
     return r.code + '-' + String(n + 1).padStart(3, '0');
@@ -114,8 +145,8 @@
     ordered.forEach(r => {
       const cand = gridCandidates(p, r);
       cand.forEach(c => {
-        if (p.points.some(pt => pt.room === r.id && Math.hypot(pt.x - c.x, pt.y - c.y) < p.grid.g * 0.4)) return;
-        p.points.push({id: uid(), label: '', room: r.id, x: c.x, y: c.y, seq: 0, status: 'open', kind: 'grid'});
+        if (p.points.some(pt => pt.room === r.id && Math.hypot(pt.x - c.x, pt.y - c.y) < Math.min(c.cell, cellOf(p, pt)) * 0.4)) return;
+        p.points.push({id: uid(), label: '', room: r.id, x: c.x, y: c.y, seq: 0, status: 'open', kind: 'grid', cell: c.cell});
         added++;
       });
     });
@@ -150,11 +181,12 @@
       const pts = p.points.filter(pt => pt.room === r.id);
       const zoneOf = pt => { const i = r.zones.findIndex(z => pip([pt.x, pt.y], z.poly)); return i < 0 ? r.zones.length : i; };
       const groups = r.zones.map(() => []).concat([[]]);
+      const rg = pts.length ? Math.min(...pts.map(pt => cellOf(p, pt))) : p.grid.g;
       pts.forEach(pt => groups[zoneOf(pt)].push(pt));
       let n = 0;
       groups.forEach((gp, zi) => {
         const nextZ = r.zones[zi + 1] ? zoneCenter(r.zones[zi + 1]) : null;
-        const s = serpentine(gp, p.grid.g, from, nextZ);
+        const s = serpentine(gp, rg, from, nextZ);
         s.list.forEach(pt => { pt.seq = ++seq; n++; if (relabel && !pt.label) pt.label = ''; });
         if (s.list.length) from = s.end;
       });
@@ -166,7 +198,8 @@
   }
   function addPoint(p, x, y, kind, note) {
     const r = roomOf(p, [x, y]); if (!r) return null;
-    const pt = {id: uid(), label: nextLabel(p, r), room: r.id, x: Math.round(x), y: Math.round(y), seq: 0, status: 'open', kind: kind || 'extra', note: note || ''};
+    const near = p.points.filter(q => q.room === r.id).map(q => cellOf(p, q));
+    const pt = {id: uid(), label: nextLabel(p, r), room: r.id, x: Math.round(x), y: Math.round(y), seq: 0, status: 'open', kind: kind || 'extra', note: note || '', cell: near.length ? Math.min(...near) : p.grid.g};
     p.points.push(pt); orderPoints(p); return pt;
   }
 
@@ -188,7 +221,7 @@
     return m.raw + (s.offset || 0);
   }
   function neighborWarn(p, pt, v) {
-    const near = p.points.filter(q => q !== pt && q.room === pt.room && Math.hypot(q.x - pt.x, q.y - pt.y) <= p.grid.g * 1.5).map(q => norm(p, q.id)).filter(x => x != null);
+    const near = p.points.filter(q => q !== pt && q.room === pt.room && Math.hypot(q.x - pt.x, q.y - pt.y) <= cellOf(p, pt) * 1.5).map(q => norm(p, q.id)).filter(x => x != null);
     if (!near.length) return null;
     const s = session(p, p.curSession), nv = v + (s && s.verified ? s.offset : 0);
     const avg = near.reduce((a, b) => a + b, 0) / near.length;
@@ -213,22 +246,28 @@
   function setStatus(p, pid, st) {
     const pt = p.points.find(x => x.id === pid); if (!pt) return false;
     p.hist.push({id: uid(), pt: pid, label: pt.label, old: p.meas[pid] ? p.meas[pid].raw : null, new: p.meas[pid] ? p.meas[pid].raw : null, oldSt: pt.status, newSt: st, t: Date.now(), act: 'status'});
-    pt.status = st; pt.touched = true; return true;
+    pt.status = st; pt.touched = true; if (st !== 'skip') delete pt.rest; return true;
   }
   function undo(p) {
     const h = p.hist.pop(); if (!h) return null;
     const pt = p.points.find(x => x.id === h.pt); if (!pt) return h;
-    if (h.act === 'status') pt.status = h.oldSt;
+    if (h.act === 'status') { pt.status = h.oldSt; if (h.oldSt !== 'skip') delete pt.rest; }
     else if (h.old == null) { delete p.meas[h.pt]; pt.status = h.oldSt === 'done' ? 'open' : (h.oldSt || 'open'); }
     else { p.meas[h.pt] = Object.assign({}, p.meas[h.pt] || {}, {raw: h.old, ses: h.oldSes || (p.meas[h.pt] && p.meas[h.pt].ses) || p.curSession, upd: Date.now()}); pt.status = 'done'; }
     return h;
+  }
+  /* Raum beenden: restliche offene Punkte des Raums überspringen */
+  function finishRoom(p, roomId) {
+    let n = 0;
+    p.points.forEach(pt => { if (pt.room === roomId && pt.status === 'open') { setStatus(p, pt.id, 'skip'); pt.rest = true; n++; } });
+    return n;
   }
   /* nächster offener Punkt nach der aktuellen Position (übersprungene erst am Ende) */
   function nextOpen(p, afterId) {
     const list = p.points.filter(x => x.status !== 'excl');
     const i = afterId ? list.findIndex(x => x.id === afterId) : -1;
     const rot = list.slice(i + 1).concat(list.slice(0, i + 1));
-    return rot.find(x => x.status === 'open') || rot.find(x => x.status === 'skip') || null;
+    return rot.find(x => x.status === 'open') || rot.find(x => x.status === 'skip' && !x.rest) || null;
   }
   /* neue Laser-Session mit Kontrollpunkt: Offset = d_ref_kontroll − d_session_kontroll */
   function newSession(p, name) {
@@ -297,12 +336,13 @@
     res.cost = res.bags * (p.mat.price || 0);
     const tot = res.rooms.filter(o => o.room.level).reduce((a, o) => [a[0] + o.n, a[1] + o.measured], [0, 0]);
     res.coverage = tot[0] ? tot[1] / tot[0] : 0;
-    res.final = res.coverage >= 0.999 && !res.locked.length;
+    res.coarse = gridMode(p) === 'room';
+    res.final = res.coverage >= 0.999 && !res.locked.length && !res.coarse;
     return res;
   }
   /* Schätzung für ungemessene Punkte: inverse Distanzgewichtung, nur im selben Raum, max. 1,6 Raster */
   function estimate(p, pt, an) {
-    const cand = an.all.filter(i => i.room.id === pt.room && i.d != null && i.pt !== pt).map(i => ({i, dist: Math.hypot(i.pt.x - pt.x, i.pt.y - pt.y)})).filter(o => o.dist <= p.grid.g * 1.6);
+    const cand = an.all.filter(i => i.room.id === pt.room && i.d != null && i.pt !== pt).map(i => ({i, dist: Math.hypot(i.pt.x - pt.x, i.pt.y - pt.y)})).filter(o => o.dist <= cellOf(p, pt) * 1.6);
     if (cand.length < 2) return null;
     let sw = 0, s = 0; cand.forEach(o => { const w = 1 / Math.pow(o.dist, 2); sw += w; s += w * o.i.d; });
     return s / sw;
@@ -311,10 +351,10 @@
   /* ---------- Export / Import ---------- */
   function toCSV(p, an) {
     an = an || analyze(p);
-    const rows = [['id', 'nummer', 'raum', 'x_mm', 'y_mm', 'status', 'art', 'roh_mm', 'session', 'offset_mm', 'normalisiert_mm', 'schicht_mm', 'gemessen_am']];
+    const rows = [['id', 'nummer', 'raum', 'x_mm', 'y_mm', 'raster_mm', 'status', 'art', 'roh_mm', 'session', 'offset_mm', 'normalisiert_mm', 'schicht_mm', 'gemessen_am']];
     an.all.forEach(i => {
       const m = p.meas[i.pt.id], s = m ? session(p, m.ses) : null;
-      rows.push([i.pt.id, i.pt.label, i.room.code, i.pt.x, i.pt.y, i.pt.status, i.pt.kind, m ? m.raw : '', s ? s.name : '', s ? s.offset : '', i.d != null ? i.d : '', i.layer != null ? Math.round(i.layer * 10) / 10 : '', m ? new Date(m.upd).toISOString() : '']);
+      rows.push([i.pt.id, i.pt.label, i.room.code, i.pt.x, i.pt.y, cellOf(p, i.pt), i.pt.status, i.pt.kind, m ? m.raw : '', s ? s.name : '', s ? s.offset : '', i.d != null ? i.d : '', i.layer != null ? Math.round(i.layer * 10) / 10 : '', m ? new Date(m.upd).toISOString() : '']);
     });
     return rows.map(r => r.map(c => /[;"\n]/.test(String(c)) ? '"' + String(c).replace(/"/g, '""') + '"' : c).join(';')).join('\n');
   }
@@ -355,6 +395,6 @@
 
   const api = {FORMAT, VERSION, uid, pip, polyArea, bbox, inRoom, roomOf, zoneArea, TEMPLATE, newProject, recalibrate, mmPerPx, pxToMm,
     gridCandidates, generateGrid, orderPoints, addPoint, parseInput, norm, neighborWarn, setMeasurement, clearMeasurement, setStatus, undo,
-    nextOpen, newSession, verifySession, analyze, estimate, toCSV, parseCSV, csvPlan, validateBackup, migrate, session};
+    nextOpen, finishRoom, roomSpacing, gridMode, cellOf, newSession, verifySession, analyze, estimate, toCSV, parseCSV, csvPlan, validateBackup, migrate, session};
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.KM = api;
 })(this);
