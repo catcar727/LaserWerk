@@ -112,3 +112,15 @@
 .tlv{display:flex;flex-direction:column;gap:10px}
 .tlv div{font-size:26px;font-weight:200;font-variant-numeric:tabular-nums}
 .tlv small{font-size:11px;color:var(--mu);margin-left:6px;letter-spacing:.1em}
+/* 2.2 Musiksteuerung */
+.top-r{display:flex;gap:10px;align-items:center}
+#musBtn svg{fill:none}
+#musBtn.live{border-color:var(--warm)}#musBtn.live svg{stroke:var(--warm)}
+#musBtn.open{background:var(--tx)}#musBtn.open svg{stroke:#000}
+#musBar{position:fixed;left:12px;right:12px;top:calc(var(--sat) + 62px);z-index:1200;display:flex;align-items:center;justify-content:space-between;gap:4px;background:#0c0c0c;border:1px solid var(--line2);border-radius:18px;padding:8px 10px;box-shadow:0 14px 30px rgba(0,0,0,.8)}
+#musBar[hidden]{display:none}
+#musBar button{width:44px;height:44px;border-radius:50%;border:1px solid var(--line2);font-size:22px;font-weight:300;color:var(--tx);display:flex;align-items:center;justify-content:center}
+#musBar button.big{border-color:var(--tx)}
+#musBar svg{width:20px;height:20px;fill:none;stroke:var(--tx);stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+#musBar .sep{width:1px;height:26px;background:var(--line2)}
+#musVol{min-width:44px;text-align:center;font-size:13px;color:var(--tx2);font-variant-numeric:tabular-nums}

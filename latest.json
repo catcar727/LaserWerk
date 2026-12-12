@@ -1,4 +1,4 @@
-{"app":"LaserWerk","package":"de.hitzler.laserwerk","version":"2.1","versionCode":16,
- "url":"https://raw.githubusercontent.com/catcar727/LaserWerk/main/apk/laserwerk-2.1-release.apk",
- "size":345473,"sha256":"5b0a38056f3aa6b9c22e5c95ec2eb023bdedcf36f5bb4cc7ea9a530be12ca175","date":"2026-12-12",
- "notes":"„Lücken schätzen“ verbessert: schätzt alle offenen, übersprungenen und nicht messbaren Punkte eines Raums ab zwei Messwerten, mit Rückmeldung wie viele Felder geschätzt wurden."}
+{"app":"LaserWerk","package":"de.hitzler.laserwerk","version":"2.2","versionCode":17,
+ "url":"https://raw.githubusercontent.com/catcar727/LaserWerk/main/apk/laserwerk-2.2-release.apk",
+ "size":345473,"sha256":"3b5d34c9f7e5c3dbff10d86fc09887acad2a409041726c0d21ed348918900bd9","date":"2026-12-12",
+ "notes":"Musiksteuerung: ♪ oben rechts öffnet Play/Pause, Titel vor/zurück und Lautstärke für die laufende Musik-App. Auch auf Fernbedienungs-Tasten legbar."}

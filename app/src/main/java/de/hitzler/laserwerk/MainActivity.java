@@ -559,6 +559,30 @@ public class MainActivity extends Activity {
             learnKeys = learn;
         }
 
+        /* Musiksteuerung: Medientasten an die laufende Musik-App, Lautstärke des Medienkanals */
+        @JavascriptInterface public int media(String cmd) {
+            android.media.AudioManager am = (android.media.AudioManager) getSystemService(AUDIO_SERVICE);
+            if (am == null) return -1;
+            try {
+                int code = 0;
+                if ("toggle".equals(cmd)) code = KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE;
+                else if ("next".equals(cmd)) code = KeyEvent.KEYCODE_MEDIA_NEXT;
+                else if ("prev".equals(cmd)) code = KeyEvent.KEYCODE_MEDIA_PREVIOUS;
+                else if ("volUp".equals(cmd)) am.adjustStreamVolume(android.media.AudioManager.STREAM_MUSIC, android.media.AudioManager.ADJUST_RAISE, 0);
+                else if ("volDown".equals(cmd)) am.adjustStreamVolume(android.media.AudioManager.STREAM_MUSIC, android.media.AudioManager.ADJUST_LOWER, 0);
+                if (code != 0) {
+                    am.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, code));
+                    am.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, code));
+                }
+                int max = am.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC);
+                return max > 0 ? Math.round(am.getStreamVolume(android.media.AudioManager.STREAM_MUSIC) * 100f / max) : -1;
+            } catch (Exception e) { return -1; }
+        }
+        @JavascriptInterface public boolean musicActive() {
+            android.media.AudioManager am = (android.media.AudioManager) getSystemService(AUDIO_SERVICE);
+            return am != null && am.isMusicActive();
+        }
+
         @JavascriptInterface public void keepScreen(boolean on) {
             h.post(() -> {
                 if (on) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);

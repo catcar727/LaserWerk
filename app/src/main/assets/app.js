@@ -4,7 +4,7 @@
 const N = window.N || null;
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const esc = t => String(t == null ? '' : t).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
-const VER = N ? N.version() : '2.1';
+const VER = N ? N.version() : '2.2';
 const APP = 'LaserWerk', UPD_REPO = 'catcar727/laserwerk';
 const UPD_URL = 'https://raw.githubusercontent.com/' + UPD_REPO + '/main/latest.json';
 const LS = {
@@ -110,10 +110,12 @@ let map = LS.get('map11', {});
 const saveMap = () => LS.set('map11', map);
 const ONESHOT = [['bright_up', 'Heller'], ['bright_down', 'Dunkler'], ['beep_on', 'Ton an'], ['beep_off', 'Ton aus'], ['power_off', 'Ausschalten'], ['custom1', 'Eigene Taste 1'], ['custom2', 'Eigene Taste 2']];
 const oneLabel = k => (ONESHOT.find(x => x[0] === k) || [0, k])[1];
+const MUS = {'mus:toggle': 'Musik Play/Pause', 'mus:next': 'Musik nächster Titel', 'mus:prev': 'Musik vorheriger Titel', 'mus:volUp': 'Musik lauter', 'mus:volDown': 'Musik leiser'};
 const actLabel = k => {
   if (k.startsWith('scene:')) { const s = scenes.find(x => x.id === k.slice(6)); return 'Szene ' + (s ? s.n : '?'); }
   let m = /^toggle_line(\d)$/.exec(k); if (m) return (lineNames()[m[1] - 1] || 'Linie ' + m[1]) + ' umschalten';
   m = /^func:(.+)$/.exec(k); if (m) { const t = toggles.find(x => x.c === m[1]); return (t ? t.n : 'Funktion') + ' umschalten'; }
+  if (MUS[k]) return MUS[k];
   return {toggle_all: 'Alle Linien umschalten', all_on: 'Alle Linien an', all_off: 'Alle Linien aus', timer: 'Auto-Aus starten/stoppen'}[k] || oneLabel(k);
 };
 function keyActions() {
@@ -121,7 +123,7 @@ function keyActions() {
     .concat([['toggle_all', 'Alle Linien umschalten'], ['all_on', 'Alle Linien an'], ['all_off', 'Alle Linien aus']],
       funcTgs().map(t => ['func:' + t.c, t.n + ' umschalten']),
       ONESHOT.filter(o => map[o[0]]), [['timer', 'Auto-Aus starten/stoppen']],
-      scenes.map(s => ['scene:' + s.id, 'Szene ' + s.n]));
+      scenes.map(s => ['scene:' + s.id, 'Szene ' + s.n]), Object.entries(MUS));
 }
 
 /* ================= Zustand ================= */
@@ -166,6 +168,7 @@ function sendToggle(t, why) {
 async function doAction(k) {
   buzz();
   if (k.startsWith('scene:')) return applyScene(k.slice(6));
+  if (k.startsWith('mus:')) return music(k.slice(4));
   let m = /^toggle_line(\d)$/.exec(k);
   if (m) return setLine(+m[1] - 1, !lineOn(+m[1] - 1));
   m = /^func:(.+)$/.exec(k);
@@ -843,6 +846,7 @@ const INTRO = [
   {art: 'feedback', t: 'Feedback & Updates', p: 'Unten in der Leiste: Feedback mit Vorauswahl und Einstellungen. Neue Versionen findet LaserWerk bei jedem Öffnen selbst.'}
 ];
 const NEWS = [
+  {v: '2.2', art: 'remote', t: 'Musiksteuerung', p: 'Oben rechts neben Bluetooth: ♪ antippen für Play/Pause, Titel vor/zurück und Lautstärke. Steuert die laufende Musik-App (YouTube Music, Spotify …). Die Befehle lassen sich auch auf Fernbedienungs-Tasten legen.'},
   {v: '2.1', art: 'tilt', t: '„Lücken schätzen“ verbessert', p: 'Schätzt jetzt alle offenen, übersprungenen und nicht messbaren Punkte eines Raums, sobald dort mindestens zwei Werte gemessen sind – schraffiert dargestellt. Eine Meldung sagt, wie viele Felder geschätzt wurden.'},
   {v: '2.0', art: 'grid', t: 'Messen ganz neu', p: 'Die Karte ist jetzt der Messbildschirm: groß, mit zwei Fingern zoombar, Punkte fingergroß. Punkt antippen, Wert tippen, Speichern – fertig. Gemessene Punkte färben sich sofort nach Höhe und zeigen ihren Wert.'},
   {v: '2.0', art: 'scene', t: 'Drei klare Bereiche', p: 'Messen · Auswerten · Einrichten. Räume wechselst du direkt auf der Karte: „Übersicht“ antippen, dann den Raum. Seltene Aktionen (Überspringen, Nicht messbar, Laser versetzen) liegen hinter ⋯ oder einem langen Druck auf den Punkt.'},
@@ -1060,3 +1064,15 @@ if (window.visualViewport) visualViewport.addEventListener('resize', () => {
   const h = Math.max(0, window.innerHeight - visualViewport.height);
   if (!N) { document.documentElement.style.setProperty('--ime', h + 'px'); window.onIme(h); }
 });
+
+/* ================= Musiksteuerung ================= */
+function music(cmd) {
+  const v = N ? N.media(cmd || '') : 50;
+  const e = $('#musVol'); if (e) e.textContent = v >= 0 ? v + ' %' : '–';
+  if (cmd === 'toggle' || !cmd) setTimeout(musState, 500);
+  return v;
+}
+function musState() { $('#musBtn').classList.toggle('live', !!(N && N.musicActive())); }
+$('#musBtn').addEventListener('click', () => { const b = $('#musBar'); b.hidden = !b.hidden; $('#musBtn').classList.toggle('open', !b.hidden); if (!b.hidden) music(''); });
+$('#musBar').addEventListener('click', e => { const b = e.target.closest('[data-mu]'); if (!b) return; buzz(); music(b.dataset.mu); });
+setInterval(() => { if (!document.hidden) musState(); }, 4000);
