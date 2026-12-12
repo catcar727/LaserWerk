@@ -4,7 +4,7 @@
 const N = window.N || null;
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const esc = t => String(t == null ? '' : t).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
-const VER = N ? N.version() : '2.0';
+const VER = N ? N.version() : '2.1';
 const APP = 'LaserWerk', UPD_REPO = 'catcar727/laserwerk';
 const UPD_URL = 'https://raw.githubusercontent.com/' + UPD_REPO + '/main/latest.json';
 const LS = {
@@ -843,6 +843,7 @@ const INTRO = [
   {art: 'feedback', t: 'Feedback & Updates', p: 'Unten in der Leiste: Feedback mit Vorauswahl und Einstellungen. Neue Versionen findet LaserWerk bei jedem Öffnen selbst.'}
 ];
 const NEWS = [
+  {v: '2.1', art: 'tilt', t: '„Lücken schätzen“ verbessert', p: 'Schätzt jetzt alle offenen, übersprungenen und nicht messbaren Punkte eines Raums, sobald dort mindestens zwei Werte gemessen sind – schraffiert dargestellt. Eine Meldung sagt, wie viele Felder geschätzt wurden.'},
   {v: '2.0', art: 'grid', t: 'Messen ganz neu', p: 'Die Karte ist jetzt der Messbildschirm: groß, mit zwei Fingern zoombar, Punkte fingergroß. Punkt antippen, Wert tippen, Speichern – fertig. Gemessene Punkte färben sich sofort nach Höhe und zeigen ihren Wert.'},
   {v: '2.0', art: 'scene', t: 'Drei klare Bereiche', p: 'Messen · Auswerten · Einrichten. Räume wechselst du direkt auf der Karte: „Übersicht“ antippen, dann den Raum. Seltene Aktionen (Überspringen, Nicht messbar, Laser versetzen) liegen hinter ⋯ oder einem langen Druck auf den Punkt.'},
   {v: '2.0', art: 'learn', t: 'Eigene Punkte & Auto-weiter', p: 'Mit „＋ Punkt“ setzt du per Tipp eigene Messpunkte – auch ganz ohne Raster (Einrichten → Punkte → Frei). „Auto-weiter“ springt nach dem Speichern zum nächsten Punkt und lässt sich abschalten.'},

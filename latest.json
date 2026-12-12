@@ -1,4 +1,4 @@
-{"app":"LaserWerk","package":"de.hitzler.laserwerk","version":"2.0","versionCode":15,
- "url":"https://raw.githubusercontent.com/catcar727/LaserWerk/main/apk/laserwerk-2.0-release.apk",
- "size":345473,"sha256":"1647df5cf92ac6a240cea86e14d654eb172842f428bde1f1049d433c0ba7d538","date":"2026-12-12",
- "notes":"Messen ganz neu: große zoombare Karte als Messbildschirm, Punkte direkt antippen, gemessene Punkte sofort farbig mit Wert. Drei Bereiche Messen · Auswerten · Einrichten. Eigene Punkte per Tipp (＋ Punkt), Auto-weiter abschaltbar, seltene Aktionen hinter ⋯."}
+{"app":"LaserWerk","package":"de.hitzler.laserwerk","version":"2.1","versionCode":16,
+ "url":"https://raw.githubusercontent.com/catcar727/LaserWerk/main/apk/laserwerk-2.1-release.apk",
+ "size":345473,"sha256":"5b0a38056f3aa6b9c22e5c95ec2eb023bdedcf36f5bb4cc7ea9a530be12ca175","date":"2026-12-12",
+ "notes":"„Lücken schätzen“ verbessert: schätzt alle offenen, übersprungenen und nicht messbaren Punkte eines Raums ab zwei Messwerten, mit Rückmeldung wie viele Felder geschätzt wurden."}

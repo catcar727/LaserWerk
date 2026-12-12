@@ -74,8 +74,8 @@ const MS = (() => {
   function heatValues(an) {
     const p = S.p, out = [];
     an.all.forEach(i => {
-      if (i.pt.status === 'excl') return;
-      let d = i.d, est = false;
+      if (i.pt.status === 'excl' && !S.est) return;
+      let d = i.pt.status === 'excl' ? null : i.d, est = false;
       if (d == null && S.est) { d = KM.estimate(p, i.pt, an); est = d != null; }
       let v = null, cut = false, thick = false;
       if (d != null) {
@@ -975,7 +975,12 @@ const MS = (() => {
       case 'tiltOk': S.tiltBase = tilt ? [tilt.x, tilt.y] : null; return render();
       case 'verify': return verifySheet();
       case 'newSes': { const n = prompt('Name der neuen Session', 'Laser ' + (p.sessions.length + 1)); if (!n) return; KM.newSession(p, n); persist(); S.tiltBase = null; verifySheet(); return render(); }
-      case 'est': S.est = !S.est; return render();
+      case 'est': {
+        S.est = !S.est;
+        if (S.est) { const an2 = KM.analyze(p), n = heatValues(an2).filter(h => h.est).length, gaps = an2.all.filter(i => i.d == null).length;
+          toast(n ? n + ' Felder geschätzt (schraffiert)' : gaps ? 'Zu wenig Messwerte: je Raum mindestens 2 nötig' : 'Keine Lücken – alle Punkte sind gemessen'); }
+        return render();
+      }
       case 'openPt': return pointSheet(k.dataset.id);
       case 'ai': return shareAll();
       case 'repText': return N ? N.share('Bodenvermessung ' + p.name, report()) : toast('Teilen geht nur auf dem Handy');

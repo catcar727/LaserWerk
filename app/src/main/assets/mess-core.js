@@ -355,9 +355,9 @@
     res.final = res.coverage >= 0.999 && !res.locked.length && !res.coarse;
     return res;
   }
-  /* Schätzung für ungemessene Punkte: inverse Distanzgewichtung, nur im selben Raum, max. 1,6 Raster */
+  /* Schätzung für ungemessene Punkte: inverse Distanzgewichtung aus den bis zu 6 nächsten Messwerten im selben Raum */
   function estimate(p, pt, an) {
-    const cand = an.all.filter(i => i.room.id === pt.room && i.d != null && i.pt !== pt).map(i => ({i, dist: Math.hypot(i.pt.x - pt.x, i.pt.y - pt.y)})).filter(o => o.dist <= cellOf(p, pt) * 1.6);
+    const cand = an.all.filter(i => i.room.id === pt.room && i.d != null && i.pt !== pt).map(i => ({i, dist: Math.hypot(i.pt.x - pt.x, i.pt.y - pt.y)})).sort((x, y) => x.dist - y.dist).slice(0, 6);
     if (cand.length < 2) return null;
     let sw = 0, s = 0; cand.forEach(o => { const w = 1 / Math.pow(o.dist, 2); sw += w; s += w * o.i.d; });
     return s / sw;
