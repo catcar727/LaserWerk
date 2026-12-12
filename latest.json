@@ -1,4 +1,4 @@
-{"app":"LaserWerk","package":"de.hitzler.laserwerk","version":"2.7","versionCode":22,
- "url":"https://raw.githubusercontent.com/catcar727/LaserWerk/main/apk/laserwerk-2.7-release.apk",
- "size":353665,"sha256":"3c7f77f284b24686714e58d24f2ff7799ea2a85003fb3dea282c38338e175b15","date":"2026-12-12",
- "notes":"PDF zum Ausdrucken: eine A4-Seite mit beiden Heatmaps, nötiger Schichtdicke (grün/rot), Kennzahlen, Raumtabelle, Material und Kosten. Quer- oder Hochformat mit Vorschau, speichern oder teilen/drucken."}
+{"app":"LaserWerk","package":"de.hitzler.laserwerk","version":"2.8","versionCode":23,
+ "url":"https://raw.githubusercontent.com/catcar727/LaserWerk/main/apk/laserwerk-2.8-release.apk",
+ "size":353665,"sha256":"efe01d147003ca900f09a01a7fa0ccfae3be1d428220112d067580517b545d80","date":"2026-12-12",
+ "notes":"Höchste Punkte & Abtrag-Rechner: Liste der höchsten Stellen, Abtrag 2–15 mm wählen, sofort sehen welche Stellen, neue Schichtdicke, gesparte Masse und Kosten. Karte „Abtrag“. Dazu PDF zum Ausdrucken (2.7)."}

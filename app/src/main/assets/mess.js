@@ -64,6 +64,7 @@ const MS = (() => {
     return [b.x0 - 300, b.y0 - 300, b.x1 - b.x0 + 600, b.y1 - b.y0 + 600];
   }
   const VIR = ['#440154', '#46327e', '#365c8d', '#277f8e', '#1fa187', '#4ac16d', '#a0da39', '#fde725'];
+  const grindCol = t => { t = Math.max(0, Math.min(1, t)); return `rgb(${Math.round(232 + 3 * t)},${Math.round(176 - 110 * t)},${Math.round(75 - 20 * t)})`; };
   function ramp(t) {
     t = Math.max(0, Math.min(1, t)); const k = t * (VIR.length - 1), i = Math.floor(k), f = k - i;
     const a = VIR[i], b = VIR[Math.min(VIR.length - 1, i + 1)];
@@ -77,16 +78,18 @@ const MS = (() => {
       if (i.pt.status === 'excl' && !S.est) return;
       let d = i.pt.status === 'excl' ? null : i.d, est = false;
       if (d == null && S.est) { d = KM.estimate(p, i.pt, an); est = d != null; }
-      let v = null, cut = false, thick = false;
+      let v = null, cut = false, thick = false, flat = false;
       if (d != null) {
-        if (S.hm === 'height') v = an.maxD != null ? an.maxD - d : null;
+        if (S.hm === 'grind') { if (i.layer != null && !est) { const dep = (S.ab || 3) - i.layer; if (dep > 0) v = dep; else flat = true; } }
+        else if (S.hm === 'height') v = an.maxD != null ? an.maxD - d : null;
         else if (i.room.level && an.z != null) { v = d - (i.room.finish || 0) - an.z; cut = v < 0; thick = v > p.mat.maxLayer; }
       }
-      out.push({i, d, v, est, cut, thick});
+      out.push({i, d, v, est, cut, thick, flat});
     });
     return out;
   }
   function heatRange(hv, an) {
+    if (S.hm === 'grind') return [0, Math.max(1, S.ab || 3)];
     if (S.hm === 'height') return [0, Math.max(1, an.diff || 1)];
     const vs = hv.filter(h => h.v != null && !h.cut).map(h => h.v);
     return [0, Math.max(S.p.mat.maxLayer, vs.length ? Math.max(...vs) : 1)];
@@ -110,7 +113,7 @@ const MS = (() => {
       const an = o.an, hv = o.hv, [lo, hi] = heatRange(hv, an);
       hv.forEach(h => {
         const g = KM.cellOf(p, h.i.pt), x = h.i.pt.x - g / 2, y = h.i.pt.y - g / 2;
-        const fill = h.v == null ? '#262626' : h.cut ? '#e5674f' : ramp((h.v - lo) / (hi - lo || 1));
+        const fill = h.flat ? '#3b3b3b' : h.v == null ? '#262626' : S.hm === 'grind' ? grindCol((h.v - lo) / (hi - lo || 1)) : h.cut ? '#e5674f' : ramp((h.v - lo) / (hi - lo || 1));
         s += `<rect class="hc${h.est ? ' est' : ''}" data-hp="${h.i.pt.id}" x="${x}" y="${y}" width="${g}" height="${g}" fill="${fill}" clip-path="url(#cl-${h.i.room.id})"/>`;
         if (h.est) s += `<rect x="${x}" y="${y}" width="${g}" height="${g}" fill="url(#hatchE)" clip-path="url(#cl-${h.i.room.id})" pointer-events="none"/>`;
         if (h.thick) s += `<rect x="${x + 25}" y="${y + 25}" width="${g - 50}" height="${g - 50}" fill="none" stroke="#e8b04b" stroke-width="40" pointer-events="none" clip-path="url(#cl-${h.i.room.id})"/>`;
@@ -630,8 +633,8 @@ const MS = (() => {
   function legend(hv, an) {
     const [lo, hi] = heatRange(hv, an), steps = 5;
     const ticks = [...Array(steps + 1).keys()].map(i => lo + (hi - lo) * i / steps);
-    return `<div class="kleg"><div class="kbar" style="background:linear-gradient(90deg,${VIR.join(',')})"></div><div class="kticks">${ticks.map(t => `<span>${Math.round(t)}</span>`).join('')}</div>
-      <div class="muted ks">${S.hm === 'height' ? 'mm über dem tiefsten Punkt · hell = höher' : 'Schichtdicke in mm · hell = dicker'}</div>
+    return `<div class="kleg"><div class="kbar" style="background:${S.hm === 'grind' ? 'linear-gradient(90deg,#e8b04b,#eb4237)' : 'linear-gradient(90deg,' + VIR.join(',') + ')'}"></div><div class="kticks">${ticks.map(t => `<span>${Math.round(t)}</span>`).join('')}</div>
+      <div class="muted ks">${S.hm === 'grind' ? 'abzutragen in mm · orange → rot = mehr · grau = bleibt' : S.hm === 'height' ? 'mm über dem tiefsten Punkt · hell = höher' : 'Schichtdicke in mm · hell = dicker'}</div>
       <div class="kkeys"><span><i style="background:#262626"></i>nicht gemessen</span>${S.hm === 'layer' ? '<span><i style="background:#e5674f"></i>Abtrag nötig</span><span><i style="border:2px solid #e8b04b"></i>über Max-Schicht</span>' : ''}${S.est ? '<span><i class="hz"></i>geschätzt</span>' : ''}</div></div>`;
   }
   function rAusw(an) {
@@ -655,8 +658,16 @@ const MS = (() => {
       <div class="rowx"><div class="l">▲ Höchster Bodenpunkt<small>${esc(an.highest.pt.label)} · ${esc(an.highest.room.name)}</small></div><span>${an.minD} mm</span></div>
       <div class="rowx"><div class="l">▼ Tiefster Bodenpunkt<small>${esc(an.lowest.pt.label)} · ${esc(an.lowest.room.name)}</small></div><span>${an.maxD} mm</span></div>`;
     const hv = heatValues(an);
-    h += sec('Heatmap', '', `<div class="chips"><button class="chip ${S.hm === 'height' ? 'on' : ''}" data-hm="height">Bodenhöhe</button><button class="chip ${S.hm === 'layer' ? 'on' : ''}" data-hm="layer">Schichtdicke</button><button class="chip ${S.est ? 'on' : ''}" data-k="est">Lücken schätzen</button><button class="chip" data-k="toPdf">PDF ›</button></div>
+    h += sec('Heatmap', '', `<div class="chips"><button class="chip ${S.hm === 'height' ? 'on' : ''}" data-hm="height">Bodenhöhe</button><button class="chip ${S.hm === 'layer' ? 'on' : ''}" data-hm="layer">Schichtdicke</button><button class="chip ${S.est ? 'on' : ''}" data-k="est">Lücken schätzen</button><button class="chip ${S.hm === 'grind' ? 'on' : ''}" data-hm="grind">Abtrag</button><button class="chip" data-k="toPdf">PDF ›</button></div>
       <div class="kmapw heat" id="kHeat">${mapSVG({heat: true, an, hv, noImg: true})}</div><div id="kHtip" class="muted ks">Feld antippen für Details.</div>${legend(hv, an)}`);
+    { const g = grindPlan(an, S.ab || 3), hi = an.all.filter(i => i.d != null && !i.room.exclude).sort((x, y) => x.d - y.d).slice(0, 8);
+      if (g) h += sec('Höchste Punkte – lohnt sich Abtragen?', '', `<p class="muted ks">Schleifst oder fräst du die höchsten Stellen ab, wird die Ausgleichsschicht überall dünner. Wähle, wie viel du abtragen würdest:</p>
+        <div class="chips">${[2, 3, 5, 8, 10, 15].map(a => `<button class="chip ${(S.ab || 3) === a ? 'on' : ''}" data-ab="${a}">${a} mm</button>`).join('')}</div>
+        <div class="kstats"><div><b>${g.pts.length}</b><small>Punkte abtragen${g.rooms.length ? ' (' + g.rooms.join(', ') + ')' : ''}</small></div><div><b>≈ ${f1(g.area, 1)}</b><small>m² Fläche</small></div>
+          <div><b class="${g.maxNew <= p.mat.maxLayer ? 'tagok' : 'tagw'}">${f1(g.maxNow, 0)} → ${f1(g.maxNew, 0)}</b><small>mm nötige Schicht</small></div><div><b>−${f1(Math.max(0, g.kgNow - g.kgNew), 0)}</b><small>kg Masse${p.mat.price && p.mat.bag ? ' · ≈ −' + f1(Math.floor((g.kgNow - g.kgNew) * (1 + p.mat.reserve / 100) / p.mat.bag) * p.mat.price, 0) + ' €' : ''}</small></div></div>
+        ${g.maxNow > p.mat.maxLayer && g.maxNew <= p.mat.maxLayer ? '<div class="kls ok">Mit diesem Abtrag passt die Schicht in die Maximalschicht deines Produkts.</div>' : ''}
+        <button class="btn wide" data-hm="grind">Auf der Karte zeigen</button>
+        <div class="fb-l">Die höchsten Punkte</div>` + hi.map((i, k) => { const ab = an.minD != null ? i.d - an.minD : 0; return `<div class="rowx kw" data-pt="${i.pt.id}"><div class="l">${k + 1}. ${esc(i.pt.label)} · ${esc(i.room.name)}<small>${i.d - an.minD === 0 ? 'höchster Punkt' : ab + ' mm unter dem höchsten'} · ${an.maxD - i.d} mm über dem tiefsten</small></div><span>${i.d} mm</span></div>`; }).join('')); }
     h += sec('Je Raum', '', an.rooms.filter(o => o.n).map(o => `<div class="rowx"><div class="l">${esc(o.room.code)} · ${esc(o.room.name)}<small>${o.measured}/${o.n} gemessen${o.minD != null ? ' · ' + o.minD + '–' + o.maxD + ' mm (Δ ' + (o.maxD - o.minD) + ')' : ''}${o.meanLayer != null ? ' · Ø Schicht ' + f1(o.meanLayer, 1) + ' mm' : ''}${o.cutCount ? ' · <span class="tagw">' + o.cutCount + '× Abtrag</span>' : ''}${o.thickCount ? ' · <span class="tagw">' + o.thickCount + '× zu dick</span>' : ''}${o.room.level ? '' : ' · nicht nivelliert'}</small></div></div>`).join(''));
     h += sec('Ziel & Schicht', '', `<div class="f2"><div><label>Mindestschicht (mm)</label><input class="inp" data-mat="minLayer" inputmode="decimal" value="${f1(p.mat.minLayer, 1)}"></div><div><label>Max. Schicht Produkt (mm)</label><input class="inp" data-mat="maxLayer" inputmode="decimal" value="${f1(p.mat.maxLayer, 1)}"></div></div>
       <label class="muted" style="font-size:11.5px;display:block;margin-top:12px">Manueller Zielabstand zur Laserlinie (mm, leer = automatisch)</label><input class="inp" data-mat="manualZ" inputmode="numeric" value="${p.mat.manualZ != null ? p.mat.manualZ : ''}" placeholder="automatisch: ${an.minD != null ? an.minD - p.mat.minLayer : ''}">
@@ -667,7 +678,7 @@ const MS = (() => {
     bindMap($('#kHeat'), (q, t) => {
       const el = t && t.closest && t.closest('[data-hp]'); if (!el) return;
       const x = hv.find(v => v.i.pt.id === el.dataset.hp); if (!x) return;
-      $('#kHtip').innerHTML = `<b style="color:var(--tx);font-weight:500">${esc(x.i.pt.label)}</b> · ${esc(x.i.room.name)} · ${x.d != null ? (x.est ? '≈ ' + Math.round(x.d) + ' mm geschätzt' : x.d + ' mm') : 'nicht gemessen'}${x.v != null ? ' · ' + (S.hm === 'height' ? Math.round(x.v) + ' mm über tiefstem' : 'Schicht ' + f1(x.v, 0) + ' mm' + (x.cut ? ' (Abtrag)' : '')) : ''} <button class="btn" data-k="openPt" data-id="${x.i.pt.id}">Öffnen</button>`;
+      $('#kHtip').innerHTML = `<b style="color:var(--tx);font-weight:500">${esc(x.i.pt.label)}</b> · ${esc(x.i.room.name)} · ${x.d != null ? (x.est ? '≈ ' + Math.round(x.d) + ' mm geschätzt' : x.d + ' mm') : 'nicht gemessen'}${S.hm === 'grind' ? (x.v != null ? ' · <b style="color:var(--warm)">' + f1(x.v, 0) + ' mm abtragen</b>' : x.d != null ? ' · bleibt' : '') : ''}${x.v != null && S.hm !== 'grind' ? ' · ' + (S.hm === 'height' ? Math.round(x.v) + ' mm über tiefstem' : 'Schicht ' + f1(x.v, 0) + ' mm' + (x.cut ? ' (Abtrag)' : '')) : ''} <button class="btn" data-k="openPt" data-id="${x.i.pt.id}">Öffnen</button>`;
     });
   }
   function verifySheet() {
@@ -900,6 +911,18 @@ const MS = (() => {
     s += key('#e9e9e9', 'nicht gemessen');
     if (mode === 'layer') { s += key('#e5674f', 'Abtrag nötig'); s += key('#fff', 'über Max.', '#e8b04b'); }
     return {s, h: ly + fs * 2.4 - y};
+  }
+  /* Abtrag-Rechner: a mm an den höchsten Stellen abschleifen → Ziel z + a, dünnere Schicht, weniger Masse */
+  function grindPlan(an, a) {
+    const p = S.p, ly = an.all.filter(i => i.layer != null && !i.room.exclude);
+    if (!ly.length) return null;
+    const pts = ly.filter(i => i.layer < a).map(i => ({i, depth: a - i.layer})).sort((x, y) => y.depth - x.depth);
+    const maxNow = Math.max(...ly.map(i => i.layer));
+    let kg = 0; an.rooms.forEach(o => { if (!o.room.level || o.room.exclude || o.kg == null) return;
+      const its = ly.filter(i => i.room === o.room); if (!its.length) return;
+      kg += its.reduce((t, i) => t + Math.max(0, i.layer - a), 0) / its.length * o.area * p.mat.cons; });
+    const areaPerPt = pts.reduce((t, o) => { const g = KM.cellOf(p, o.i.pt) / 1000; return t + g * g; }, 0);
+    return {pts, maxNow, maxNew: maxNow - a, kgNow: an.kg, kgNew: kg, area: areaPerPt, rooms: [...new Set(pts.map(o => o.i.room.code))]};
   }
   function needInfo(an) {
     const p = S.p, ly = an.all.filter(i => i.layer != null); if (!ly.length) return null;
@@ -1141,7 +1164,8 @@ const MS = (() => {
     const fs = t.closest('[data-fst]'); if (fs) { S.fst = fs.dataset.fst; return render(); }
     const fr = t.closest('[data-froom]'); if (fr) { S.froom = fr.dataset.froom; return render(); }
     const kw = t.closest('.kw[data-pt]'); if (kw) return pointSheet(kw.dataset.pt);
-    const hm = t.closest('[data-hm]'); if (hm) { S.hm = hm.dataset.hm; return render(); }
+    const hm = t.closest('[data-hm]'); if (hm) { S.hm = hm.dataset.hm; render(); if (hm.classList.contains('btn')) { const el = $('#kHeat'); if (el) el.scrollIntoView({block: 'center'}); } return; }
+    const ab = t.closest('[data-ab]'); if (ab) { S.ab = +ab.dataset.ab; const y = $('#v-mess').scrollTop; render(); $('#v-mess').scrollTop = y; return; }
     const se = t.closest('[data-ses]'); if (se) { p.curSession = se.dataset.ses; persist(); return render(); }
     const x = t.closest('[data-x]'); if (x) return exportX(x.dataset.x);
     const pf = t.closest('[data-pdf]'); if (pf) { S.pdfFmt = pf.dataset.pdf; return render(); }

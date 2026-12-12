@@ -4,7 +4,7 @@
 const N = window.N || null;
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const esc = t => String(t == null ? '' : t).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
-const VER = N ? N.version() : '2.7';
+const VER = N ? N.version() : '2.8';
 const APP = 'LaserWerk', UPD_REPO = 'catcar727/laserwerk';
 const UPD_URL = 'https://raw.githubusercontent.com/' + UPD_REPO + '/main/latest.json';
 const LS = {
@@ -846,6 +846,7 @@ const INTRO = [
   {art: 'feedback', t: 'Feedback & Updates', p: 'Unten in der Leiste: Feedback mit Vorauswahl und Einstellungen. Neue Versionen findet LaserWerk bei jedem Öffnen selbst.'}
 ];
 const NEWS = [
+  {v: '2.8', art: 'tilt', t: 'Höchste Punkte & Abtrag', p: 'Auswerten → Heatmap: Liste der höchsten Punkte und ein Abtrag-Rechner. Wähle 2–15 mm und sieh sofort, welche Stellen abzutragen wären, wie dünn die Schicht dann wird und wie viel Masse und Geld du sparst. Karte „Abtrag“ zeigt die Stellen in Orange/Rot.'},
   {v: '2.7', art: 'feedback', t: 'PDF zum Ausdrucken', p: 'Unter Auswerten → Export (oder „PDF ›“ bei der Heatmap): eine A4-Seite mit beiden Heatmaps, nötiger Schichtdicke in Grün/Rot, Kennzahlen, Raumtabelle, Material und Kosten. Quer- oder Hochformat, mit Vorschau.'},
   {v: '2.6', art: 'tilt', t: 'Nötige Schichtdicke auf einen Blick', p: 'Unter Auswerten → Heatmap steht jetzt ganz oben, wie dick du an der tiefsten Stelle ausgleichen musst – grün, wenn es zur Maximalschicht deines Produkts passt, rot, wenn nicht.'},
   {v: '2.5', art: 'scene', t: 'Punkte einzeln ausschließen', p: '⋯ → „Punkte ausschließen“: alle Punkte antippen, die nicht mitzählen sollen (rot markiert), dann „Ausschließen“. Mit „Aufnehmen“ holst du sie genauso zurück. Die Werte bleiben gespeichert.'},
