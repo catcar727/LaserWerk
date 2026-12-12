@@ -371,14 +371,35 @@ const MS = (() => {
       <div id="mMsg" class="kmsg"></div>
       <button class="btn solid wide big" data-k="save">Speichern &amp; weiter</button>
       <div class="big-row"><button class="btn" data-k="skip">Überspringen</button><button class="btn" data-k="last">Letzten bearbeiten</button><button class="btn" data-k="undo">Rückgängig</button></div>
-      <button class="btn wide" data-k="roomDone">Raum fertig – weiter zum nächsten Raum</button>
+      <div class="big-row"><button class="btn" data-k="nope">Nicht messbar</button><button class="btn" data-k="moveLaser">Laser versetzen</button><button class="btn" data-k="roomDone">Raum fertig</button></div>
+      ${zwischenstand(an, r, pt)}
       <div class="muted ks" style="text-align:center">${S.ret ? 'Korrektur · danach zurück zu ' + esc((ptById(S.ret) || {}).label || '') : nx ? 'Nächster: ' + esc(nx.label) + (nx.room !== r.id ? ' · ' + esc(roomById(nx.room).name) : '') : 'Letzter offener Punkt'}</div>
     </div>`;
     tabEl().innerHTML = h;
+    const zs = $('#kZs'); if (zs) zs.addEventListener('toggle', () => { S.zs = zs.open; });
     const inp = $('#mIn');
     inp.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); saveCur(); } };
     setTimeout(() => { try { inp.focus(); } catch (e) {} }, 60);
     bindMap($('#kMini'), (q, t) => { const el = t && t.closest && t.closest('[data-pt]'); if (el && el.dataset.pt !== pt.id) goMeasure(el.dataset.pt, true); }, {fixed: true});
+  }
+  /* Zwischenstand im Messmodus: was bisher gemessen ist */
+  function zwischenstand(an, r, pt) {
+    const p = S.p, meas = an.all.filter(i => i.d != null), rm = meas.filter(i => i.room === r);
+    const raw = Object.keys(p.meas).length, hidden = raw - meas.length;
+    const last = [...p.hist].reverse().filter(x => x.act === 'messen' || x.act === 'ändern').slice(0, 5);
+    const open = S.zs !== false;
+    let h = `<details class="kzs" ${open ? 'open' : ''} id="kZs"><summary>Zwischenstand <span>${meas.length} gemessen</span></summary>`;
+    if (!meas.length) h += `<div class="muted ks">Noch keine auswertbaren Werte.${hidden ? ' ' + hidden + ' Werte warten auf den Kontrollpunkt der neuen Session.' : ''}</div>`;
+    else {
+      h += `<div class="kstats sm"><div><b>${an.diff}</b><small>mm Unterschied gesamt</small></div><div><b>${rm.length ? Math.max(...rm.map(i => i.d)) - Math.min(...rm.map(i => i.d)) : '–'}</b><small>mm in ${esc(r.code)}</small></div></div>
+        <div class="rowx"><div class="l">▲ Höchster bisher<small>${esc(an.highest.pt.label)} · ${esc(an.highest.room.name)}</small></div><span>${an.minD}</span></div>
+        <div class="rowx"><div class="l">▼ Tiefster bisher<small>${esc(an.lowest.pt.label)} · ${esc(an.lowest.room.name)}</small></div><span>${an.maxD}</span></div>`;
+      if (rm.length) h += `<div class="kmini zs">${mapSVG({heat: true, an, hv: heatValues(an).filter(v => v.i.room === r), noImg: true, noNames: true, vb: (() => { const b = KM.bbox(r.zones.map(z => z.poly)); return [b.x0 - 300, b.y0 - 300, b.x1 - b.x0 + 600, b.y1 - b.y0 + 600]; })()})}</div><div class="muted ks">Heatmap ${esc(r.name)} · hell = höher · grau = noch offen</div>`;
+      if (last.length) h += '<div class="fb-l">Zuletzt</div>' + last.map(x => `<div class="rowx"><div class="l">${esc(x.label)}<small>${new Date(x.t).toLocaleTimeString('de-DE', {hour: '2-digit', minute: '2-digit'})}${x.old != null ? ' · vorher ' + x.old : ''}</small></div><span>${x.new != null ? x.new : '–'}</span></div>`).join('');
+      if (hidden) h += `<div class="kls warn">${hidden} Werte der neuen Session sind noch nicht eingerechnet – erst den Kontrollpunkt messen.</div>`;
+      h += '<button class="btn wide" data-tab="ausw">Ganze Auswertung</button>';
+    }
+    return h + '</details>';
   }
   function saveCur(force) {
     const p = S.p, pt = curPoint(); if (!pt) return;
@@ -445,6 +466,7 @@ const MS = (() => {
     let h = '';
     if (an.locked.length) h += `<div class="kls warn">Gesperrt: Session ${an.locked.map(esc).join(', ')} ist ungeprüft. Ihre Messwerte fließen nicht ein, bis der Kontrollpunkt gemessen ist.</div>`;
     if (!an.all.some(i => i.d != null)) { tabEl().innerHTML = h + '<div class="empty">Noch keine gültigen Messwerte.</div>'; return; }
+    if (!an.final) { const m = an.all.filter(i => i.d != null).length; h += `<div class="kls">Zwischenstand aus ${m} Messwerten (${Math.round(an.coverage * 100)} % der ausgewählten Räume). Die Werte ändern sich noch, solange du misst.</div>`; }
     h += `<div class="kstats">
       <div><b>${an.diff}</b><small>mm Höhenunterschied</small></div>
       <div><b>${Math.round(an.coverage * 100)} %</b><small>gemessen</small></div>
@@ -471,7 +493,7 @@ const MS = (() => {
   function verifySheet() {
     const p = S.p, s = KM.session(p, p.curSession);
     const cands = p.points.filter(pt => { const m = p.meas[pt.id]; if (!m) return false; const ms = KM.session(p, m.ses); return ms && ms.verified && m.ses !== s.id; })
-      .sort((a, b) => (b.kind === 'kontroll') - (a.kind === 'kontroll'));
+      .sort((a, b) => { const c = ptById(p.pos.cur || '') || a; const k = (b.kind === 'kontroll') - (a.kind === 'kontroll'); return k || Math.hypot(a.x - c.x, a.y - c.y) - Math.hypot(b.x - c.x, b.y - c.y); });
     if (!cands.length) return toast('Es gibt noch keinen geprüften Messpunkt als Kontrolle');
     openSheet('Kontrollpunkt für „' + s.name + '“', `<p>Miss einen Punkt neu, dessen Boden sich nicht verändert hat – am besten einen markierten Kontrollpunkt. LaserWerk berechnet daraus den Offset.</p>
       <div class="chips" id="vC">${cands.slice(0, 40).map((pt, i) => `<button class="chip ${i ? '' : 'on'}" data-v="${pt.id}">${esc(pt.label)}${pt.kind === 'kontroll' ? ' ★' : ''} · ${KM.norm(p, pt.id)}</button>`).join('')}</div>
@@ -678,6 +700,24 @@ const MS = (() => {
       case 'save': return saveCur();
       case 'skip': { const pt = curPoint(); if (!pt) return; KM.setStatus(p, pt.id, 'skip'); const nx = S.ret ? ptById(S.ret) : KM.nextOpen(p, pt.id); S.ret = null; p.pos.cur = nx ? nx.id : null; if (!persist()) toast('Speichern fehlgeschlagen'); toast(pt.label + ' übersprungen'); return render(); }
       case 'last': return lastEdit();
+      case 'nope': {
+        const pt = curPoint(); if (!pt) return;
+        KM.setStatus(p, pt.id, 'excl'); pt.note = 'nicht messbar';
+        const nx = S.ret ? ptById(S.ret) : KM.nextOpen(p, pt.id); S.ret = null; p.pos.cur = nx ? nx.id : null;
+        if (!persist()) toast('Speichern fehlgeschlagen'); else toast(pt.label + ' als nicht messbar markiert · unter „Werte“ wieder aktivierbar');
+        return render();
+      }
+      case 'moveLaser': {
+        const nRef = Object.values(p.meas).filter(m => { const s = KM.session(p, m.ses); return s && s.verified; }).length;
+        openSheet('Laser versetzen', `<p>Damit alle Werte vergleichbar bleiben, braucht LaserWerk einen <b style="font-weight:500">Kontrollpunkt</b>: einen Punkt, den du vom alten <i>und</i> vom neuen Laserstandort aus messen kannst.</p>
+          <div class="rowx"><div class="l">1 · Vor dem Versetzen<small>Einen Punkt nahe dem neuen Bereich messen, falls noch nicht geschehen. Am besten im Durchgang oder in der Tür. Markier die Stelle am Boden.</small></div></div>
+          <div class="rowx"><div class="l">2 · Laser versetzen<small>Laser aufstellen, waagerecht ausrichten lassen, Höhe beliebig.</small></div></div>
+          <div class="rowx"><div class="l">3 · Kontrollpunkt neu messen<small>Denselben Punkt vom neuen Standort messen. LaserWerk rechnet den Unterschied als Offset auf alle neuen Werte. Rohwerte bleiben unverändert gespeichert.</small></div></div>
+          ${nRef ? '' : '<p class="tagw">Es gibt noch keinen gemessenen Punkt. Erst mindestens einen Punkt messen, dann versetzen.</p>'}
+          <button class="btn solid wide" id="mlGo" ${nRef ? '' : 'disabled'}>Laser ist versetzt – Kontrollpunkt messen</button>`);
+        if (nRef) $('#mlGo').onclick = () => { KM.newSession(p, 'Standort ' + (p.sessions.length + 1)); persist(); S.tiltBase = null; render(); verifySheet(); };
+        return;
+      }
       case 'roomPick': {
         let no = 0;
         openSheet('Raum wählen', p.roomOrder.map(id => { const r = roomById(id), on = r.measure !== false, pts = p.points.filter(x => x.room === id && x.status !== 'excl'), d = pts.filter(x => x.status === 'done').length;

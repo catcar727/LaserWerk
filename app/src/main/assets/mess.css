@@ -84,3 +84,12 @@
 button.kroom{width:100%;align-items:center;gap:4px;justify-content:flex-start}
 button.kroom svg{width:16px;height:16px;fill:none;stroke:var(--tx2);stroke-width:1.8}
 button.kroom span{margin-left:auto}
+/* 1.7 Zwischenstand */
+.kzs{border:1px solid var(--line2);border-radius:16px;padding:4px 14px 12px;margin-top:16px;text-align:left}
+.kzs summary{list-style:none;padding:12px 0 8px;font-size:11px;font-weight:600;letter-spacing:.16em;text-transform:uppercase;color:var(--tx2);display:flex;justify-content:space-between;cursor:pointer}
+.kzs summary::-webkit-details-marker{display:none}
+.kzs summary span{letter-spacing:.02em;text-transform:none;font-weight:400;color:var(--mu)}
+.kstats.sm{margin:4px 0}
+.kstats.sm b{font-size:24px}
+.kmini.zs{height:22vh;margin-top:10px}
+.kmm .big-row+.big-row{margin-top:8px}

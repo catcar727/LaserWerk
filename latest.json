@@ -1,4 +1,4 @@
-{"app":"LaserWerk","package":"de.hitzler.laserwerk","version":"1.6","versionCode":7,
- "url":"https://raw.githubusercontent.com/catcar727/LaserWerk/main/apk/laserwerk-1.6-release.apk",
- "size":333185,"sha256":"df5d172b653b33cc99cab091375a25162f0f789b5c6e41659abecab91416e595","date":"2026-12-12",
- "notes":"Räume selbst wählen: unter Plan → Räume an- und abwählen und die Reihenfolge mit ↑ ↓ festlegen. Im Messmodus über den Raumnamen direkt in einen anderen Raum springen."}
+{"app":"LaserWerk","package":"de.hitzler.laserwerk","version":"1.7","versionCode":8,
+ "url":"https://raw.githubusercontent.com/catcar727/LaserWerk/main/apk/laserwerk-1.7-release.apk",
+ "size":333185,"sha256":"11059155c23f2646afc78d327ca536d681a9ff9eaac2b90378097ebeea74744c","date":"2026-12-12",
+ "notes":"Zwischenstand im Messmodus (höchster/tiefster Punkt bisher, Mini-Heatmap des Raums, letzte Werte). Neue Knöpfe „Nicht messbar“ und „Laser versetzen“ mit geführtem Kontrollpunkt."}
