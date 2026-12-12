@@ -1,4 +1,4 @@
-{"app":"LaserWerk","package":"de.hitzler.laserwerk","version":"2.4","versionCode":19,
- "url":"https://raw.githubusercontent.com/catcar727/LaserWerk/main/apk/laserwerk-2.4-release.apk",
- "size":345473,"sha256":"89efa2cb72442bcc0f20b91ee4ff07b7bfe0678be1861daabcb3c3474e5d200b","date":"2026-12-12",
- "notes":"Karte drehen: im Messbildschirm frei mit zwei Fingern oder in 90°-Schritten mit ⟳. Zahlen bleiben aufrecht."}
+{"app":"LaserWerk","package":"de.hitzler.laserwerk","version":"2.5","versionCode":20,
+ "url":"https://raw.githubusercontent.com/catcar727/LaserWerk/main/apk/laserwerk-2.5-release.apk",
+ "size":349569,"sha256":"42ce342b9726363896483a5e85e22df471a9ac2a9c74e4616830103221625d43","date":"2026-12-12",
+ "notes":"Punkte einzeln ausschließen: ⋯ → Punkte ausschließen, Punkte antippen, bestätigen. Ersetzt das Antippen zweier Ecken."}

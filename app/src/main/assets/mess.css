@@ -219,3 +219,8 @@ body.mmode #toast{bottom:auto;top:calc(var(--toph) + 96px)}
 .mhint.tap{pointer-events:auto;right:108px}
 .mhint.tap button{color:var(--tx);text-decoration:underline;font-size:12px}
 .mt{white-space:nowrap}
+/* 2.5 Punkte auswählen */
+.mp .selr{fill:rgba(229,103,79,.25);stroke:#e5674f;stroke-width:44}
+.selbar{align-items:center}
+.selbar span{font-size:13px;color:var(--tx);margin-right:auto;padding-left:4px}
+.selbar span{white-space:nowrap}.selbar .mt{padding:8px 9px}

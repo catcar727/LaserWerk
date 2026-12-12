@@ -427,8 +427,9 @@ const MS = (() => {
     p.points.forEach(pt => {
       const R = ptR(pt), it = byId[pt.id], m = p.meas[pt.id], isCur = cur === pt.id;
       const no = String(+(pt.label.split('-')[1] || 0));
-      let g = `<g class="mp ${pt.status}${isCur ? ' now' : ''}${pt.room === p.pos.room ? '' : ' far'}" data-pt="${pt.id}">`;
-      if (isCur) g += `<circle class="halo" cx="${pt.x}" cy="${pt.y}" r="${R * 1.55}"/>`;
+      let g = `<g class="mp ${pt.status}${S.selM && S.selM.has(pt.id) ? ' sel' : ''}${isCur && !S.selM ? ' now' : ''}${pt.room === p.pos.room ? '' : ' far'}" data-pt="${pt.id}">`;
+      if (S.selM && S.selM.has(pt.id)) g += `<circle class="selr" cx="${pt.x}" cy="${pt.y}" r="${R * 1.3}"/>`;
+      if (isCur && !S.selM) g += `<circle class="halo" cx="${pt.x}" cy="${pt.y}" r="${R * 1.55}"/>`;
       if (pt.status === 'excl') { const q = R * 0.55; g += `<circle class="c" cx="${pt.x}" cy="${pt.y}" r="${R}"/><path d="M${pt.x - q} ${pt.y - q}L${pt.x + q} ${pt.y + q}M${pt.x + q} ${pt.y - q}L${pt.x - q} ${pt.y + q}" stroke-width="${R * 0.16}"/>`; }
       else if (m) {
         const d = it ? it.d : null, t = d == null ? null : an.diff ? (an.maxD - d) / an.diff : 0.5;
@@ -493,9 +494,9 @@ const MS = (() => {
       <div id="mLas">${laserWarn()}</div>
       <div class="mmap" id="mMap">${measSVG(S.mvb, an, pt ? pt.id : null)}
         <div class="mleg"><i style="background:linear-gradient(90deg,${VIR.join(',')})"></i><span>tief</span><span>hoch</span></div>
-        ${S.exM ? `<div class="mhint tap">${S.exA ? 'Gegenüberliegende Ecke antippen' : 'Bereich ausschließen: erste Ecke antippen'} · <button data-k="exCancel">Abbrechen</button></div>` : addMode() ? '<div class="mhint">Freie Stelle antippen = neuer Punkt</div>' : ''}
+        ${S.selM ? '<div class="mhint">Punkte antippen, die nicht mitzählen sollen</div>' : S.exM ? `<div class="mhint tap">${S.exA ? 'Gegenüberliegende Ecke antippen' : 'Bereich ausschließen: erste Ecke antippen'} · <button data-k="exCancel">Abbrechen</button></div>` : addMode() ? '<div class="mhint">Freie Stelle antippen = neuer Punkt</div>' : ''}
       </div>
-      <div class="mtools"><button class="mt${S.overview ? ' on' : ''}" data-k="ovw">${S.overview ? 'Zum Raum' : 'Übersicht'}</button><button class="mt${addMode() ? ' on warm' : ''}" data-k="addMode">＋ Punkt</button><button class="mt${autoNext() ? ' on' : ''}" data-k="auto">Auto ›</button><button class="mt" data-k="rot" aria-label="Karte drehen">⟳</button><button class="mt" data-k="undo" aria-label="Rückgängig">↶</button></div>
+      ${S.selM ? `<div class="mtools selbar"><span>${S.selM.size} gewählt</span><button class="mt on warm" data-k="selEx">Ausschließen</button><button class="mt" data-k="selIn">Aufnehmen</button><button class="mt" data-k="selCancel">Abbrechen</button></div>` : `<div class="mtools"><button class="mt${S.overview ? ' on' : ''}" data-k="ovw">${S.overview ? 'Zum Raum' : 'Übersicht'}</button><button class="mt${addMode() ? ' on warm' : ''}" data-k="addMode">＋ Punkt</button><button class="mt${autoNext() ? ' on' : ''}" data-k="auto">Auto ›</button><button class="mt" data-k="rot" aria-label="Karte drehen">⟳</button><button class="mt" data-k="undo" aria-label="Rückgängig">↶</button></div>`}
       <div class="mentry">${entry}</div></div>`;
     padLayout();
     { const el = $('#mMap'), sv = el.querySelector('svg'); S.mvb = fitAspect(S.mvb, el); sv.setAttribute('viewBox', S.mvb.join(' ')); sv.setAttribute('preserveAspectRatio', 'none'); }
@@ -523,6 +524,7 @@ const MS = (() => {
   }
   function measTap(q) {
     const p = S.p, n = nearest(q), r = KM.roomOf(p, q) || p.rooms.find(rr => rr.zones.some(z => KM.pip(q, z.poly)));
+    if (S.selM) { if (n) { S.selM.has(n.id) ? S.selM.delete(n.id) : S.selM.add(n.id); render(); } return; }
     if (S.exM) {
       if (!p.rooms.some(rr => rr.zones.some(z => KM.pip(q, z.poly)))) return toast('Bitte innerhalb eines Raums tippen');
       if (!S.exA) { S.exA = [Math.round(q[0]), Math.round(q[1])]; return render(); }
@@ -557,7 +559,7 @@ const MS = (() => {
       if (pt.kind !== 'grid' && !m) h += b('delPt', 'Punkt entfernen', 'Selbst gesetzten Punkt löschen');
       h += b('details', 'Details & Verlauf', 'Position, Art, verschieben, Kontrollpunkt');
     }
-    h += `<div class="fb-l">${esc(r ? r.name : 'Raum')}</div>` + b('exArea', 'Bereich ausschließen', 'Absatz, Podest, Schacht: zwei Ecken antippen') + b('exRoom', r && r.exclude ? 'Raum wieder werten' : 'Ganzen Raum ausschließen', r && r.exclude ? 'Messwerte zählen wieder mit' : 'Messwerte bleiben, zählen aber nicht mit') + b('roomDone', 'Raum fertig', 'Offene Punkte hier auslassen') + b('moveLaser', 'Laser versetzen', 'Assistent mit Kontrollpunkt') + b('roomPick', 'Raumliste', 'Alle Räume mit Fortschritt');
+    h += `<div class="fb-l">${esc(r ? r.name : 'Raum')}</div>` + b('selMode', 'Punkte ausschließen', 'Absatz, Podest: Punkte einzeln antippen, dann bestätigen') + b('exRoom', r && r.exclude ? 'Raum wieder werten' : 'Ganzen Raum ausschließen', r && r.exclude ? 'Messwerte zählen wieder mit' : 'Messwerte bleiben, zählen aber nicht mit') + b('roomDone', 'Raum fertig', 'Offene Punkte hier auslassen') + b('moveLaser', 'Laser versetzen', 'Assistent mit Kontrollpunkt') + b('roomPick', 'Raumliste', 'Alle Räume mit Fortschritt');
     openSheet(pt ? pt.label : 'Mehr', h);
     $('#sheetBody').onclick = e => { if (!e.target.closest('[data-k]')) return; $('#sheet').hidden = true; onClick(e); };
   }
@@ -1005,6 +1007,16 @@ const MS = (() => {
       case 'redoExcl': { p.points.forEach(x => { if (x.room === p.pos.room && x.status === 'excl') reactivate(x.id); }); p.pos.cur = null; persist(); return render(); }
       case 'more': return moreSheet();
       case 'rot': p.settings.rot = (Math.round(rotA() / 90) * 90 + 90) % 360; S.mvb = null; persist(); return render();
+      case 'selMode': { S.selM = new Set(); const c = p.pos.cur && ptById(p.pos.cur); if (c && k.closest('#sheetBody') && c.status !== 'excl' && p.meas[c.id]) S.selM.add(c.id); S.overview = false; return render(); }
+      case 'selCancel': S.selM = null; return render();
+      case 'selEx': case 'selIn': {
+        const ids = [...(S.selM || [])]; let n = 0;
+        ids.forEach(id => { const pt = ptById(id); if (!pt) return;
+          if (k.dataset.k === 'selEx' && pt.status !== 'excl') { KM.setStatus(p, id, 'excl'); n++; }
+          if (k.dataset.k === 'selIn' && pt.status === 'excl') { reactivate(id); n++; } });
+        S.selM = null; if (!persist()) toast('Speichern fehlgeschlagen'); else toast(n + (k.dataset.k === 'selEx' ? ' Punkte ausgeschlossen – Werte bleiben gespeichert' : ' Punkte wieder aufgenommen'));
+        return render();
+      }
       case 'exArea': S.exM = true; S.exA = null; S.overview = false; return render();
       case 'exCancel': S.exM = false; S.exA = null; return render();
       case 'exRoom': { const r = roomById(p.pos.room); if (r) { r.exclude = !r.exclude; persist(); toast(r.name + (r.exclude ? ' zählt nicht mehr mit' : ' zählt wieder mit')); } return render(); }

@@ -4,7 +4,7 @@
 const N = window.N || null;
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const esc = t => String(t == null ? '' : t).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
-const VER = N ? N.version() : '2.4';
+const VER = N ? N.version() : '2.5';
 const APP = 'LaserWerk', UPD_REPO = 'catcar727/laserwerk';
 const UPD_URL = 'https://raw.githubusercontent.com/' + UPD_REPO + '/main/latest.json';
 const LS = {
@@ -846,6 +846,7 @@ const INTRO = [
   {art: 'feedback', t: 'Feedback & Updates', p: 'Unten in der Leiste: Feedback mit Vorauswahl und Einstellungen. Neue Versionen findet LaserWerk bei jedem Öffnen selbst.'}
 ];
 const NEWS = [
+  {v: '2.5', art: 'scene', t: 'Punkte einzeln ausschließen', p: '⋯ → „Punkte ausschließen“: alle Punkte antippen, die nicht mitzählen sollen (rot markiert), dann „Ausschließen“. Mit „Aufnehmen“ holst du sie genauso zurück. Die Werte bleiben gespeichert.'},
   {v: '2.4', art: 'tilt', t: 'Karte drehen', p: 'Im Messbildschirm drehst du die Karte frei mit zwei Fingern – so, wie du gerade im Raum stehst. Der Knopf ⟳ dreht in 90°-Schritten. Zahlen und Werte bleiben immer aufrecht lesbar.'},
   {v: '2.3', art: 'scene', t: 'Räume und Bereiche ausschließen', p: 'Im Messbildschirm unter ⋯: „Bereich ausschließen“ (zwei Ecken antippen, z. B. um einen Absatz) oder „Ganzen Raum ausschließen“. Die Werte bleiben gespeichert, zählen aber nicht mehr für Höhenunterschied, Zielhöhe, Heatmap und Material. Einzelne Punkte: ⋯ → „Nicht werten“.'},
   {v: '2.2', art: 'remote', t: 'Musiksteuerung', p: 'Oben rechts neben Bluetooth: ♪ antippen für Play/Pause, Titel vor/zurück und Lautstärke. Steuert die laufende Musik-App (YouTube Music, Spotify …). Die Befehle lassen sich auch auf Fernbedienungs-Tasten legen.'},
