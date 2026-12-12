@@ -263,11 +263,24 @@
     return n;
   }
   /* nächster offener Punkt nach der aktuellen Position (übersprungene erst am Ende) */
+  /* Räume, die gemessen werden sollen (abwählbar) */
+  const roomActive = (p, id) => { const r = p.rooms.find(x => x.id === id); return !r || r.measure !== false; };
   function nextOpen(p, afterId) {
-    const list = p.points.filter(x => x.status !== 'excl');
-    const i = afterId ? list.findIndex(x => x.id === afterId) : -1;
-    const rot = list.slice(i + 1).concat(list.slice(0, i + 1));
+    const all = p.points;
+    const i = afterId ? all.findIndex(x => x.id === afterId) : -1;
+    const rot = all.slice(i + 1).concat(all.slice(0, i + 1)).filter(x => x.status !== 'excl' && roomActive(p, x.room));
     return rot.find(x => x.status === 'open') || rot.find(x => x.status === 'skip' && !x.rest) || null;
+  }
+  /* erster offener Punkt eines Raums (beim Raumwechsel) */
+  function firstInRoom(p, roomId) {
+    const pts = p.points.filter(x => x.room === roomId && x.status !== 'excl');
+    return pts.find(x => x.status === 'open') || pts.find(x => x.status === 'skip') || pts[0] || null;
+  }
+  /* Reihenfolge der Räume ändern (dir −1 = nach oben, +1 = nach unten) */
+  function moveRoom(p, idx, dir) {
+    const j = idx + dir, o = p.roomOrder;
+    if (j < 0 || j >= o.length) return false;
+    [o[idx], o[j]] = [o[j], o[idx]]; orderPoints(p); return true;
   }
   /* neue Laser-Session mit Kontrollpunkt: Offset = d_ref_kontroll − d_session_kontroll */
   function newSession(p, name) {
@@ -334,7 +347,8 @@
     res.kgRes = res.kg * (1 + (p.mat.reserve || 0) / 100);
     res.bags = p.mat.bag > 0 ? Math.ceil(res.kgRes / p.mat.bag - 1e-9) : 0;
     res.cost = res.bags * (p.mat.price || 0);
-    const tot = res.rooms.filter(o => o.room.level).reduce((a, o) => [a[0] + o.n, a[1] + o.measured], [0, 0]);
+    res.rooms.forEach(o => o.active = o.room.measure !== false);
+    const tot = res.rooms.filter(o => o.room.level && o.active).reduce((a, o) => [a[0] + o.n, a[1] + o.measured], [0, 0]);
     res.coverage = tot[0] ? tot[1] / tot[0] : 0;
     res.coarse = gridMode(p) === 'room';
     res.final = res.coverage >= 0.999 && !res.locked.length && !res.coarse;
@@ -395,6 +409,6 @@
 
   const api = {FORMAT, VERSION, uid, pip, polyArea, bbox, inRoom, roomOf, zoneArea, TEMPLATE, newProject, recalibrate, mmPerPx, pxToMm,
     gridCandidates, generateGrid, orderPoints, addPoint, parseInput, norm, neighborWarn, setMeasurement, clearMeasurement, setStatus, undo,
-    nextOpen, finishRoom, roomSpacing, gridMode, cellOf, newSession, verifySession, analyze, estimate, toCSV, parseCSV, csvPlan, validateBackup, migrate, session};
+    nextOpen, firstInRoom, moveRoom, roomActive, finishRoom, roomSpacing, gridMode, cellOf, newSession, verifySession, analyze, estimate, toCSV, parseCSV, csvPlan, validateBackup, migrate, session};
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.KM = api;
 })(this);

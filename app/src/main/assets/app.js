@@ -4,7 +4,7 @@
 const N = window.N || null;
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const esc = t => String(t == null ? '' : t).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
-const VER = N ? N.version() : '1.5';
+const VER = N ? N.version() : '1.6';
 const APP = 'LaserWerk', UPD_REPO = 'catcar727/laserwerk';
 const UPD_URL = 'https://raw.githubusercontent.com/' + UPD_REPO + '/main/latest.json';
 const LS = {
@@ -810,7 +810,7 @@ function importMap() {
     } catch (e) { toast('Das ist kein gültiger LaserWerk-Text'); }
   };
 }
-function openSheet(t, html) { $('#sheetTitle').textContent = t; $('#sheetBody').innerHTML = html; $('#sheet').hidden = false; }
+function openSheet(t, html) { $('#sheetTitle').textContent = t; $('#sheetBody').onclick = null; $('#sheetBody').innerHTML = html; $('#sheet').hidden = false; }
 $('#sheetClose').addEventListener('click', () => { $('#sheet').hidden = true; if (learnRemote) { learnRemote = false; pushKeys(); } });
 $('#sheet').addEventListener('click', e => { if (e.target.id === 'sheet') { $('#sheet').hidden = true; if (learnRemote) { learnRemote = false; pushKeys(); } } });
 const PRIVACY = '<div class="ds"><h4>Kurz gesagt</h4><ul><li>Kein Konto, keine Werbung, kein Tracking.</li><li>Die Verbindung zum Laser läuft direkt per Bluetooth – ohne Huepar-Konto und ohne Cloud.</li><li>Zuordnungen, Szenen und Notizen bleiben auf dem Handy.</li></ul><h4>Was ins Internet geht</h4><ul><li>Update-Prüfung: eine Abfrage bei GitHub (' + UPD_REPO + ').</li><li>Feedback und Protokoll nur, wenn du es selbst über das Teilen-Menü verschickst.</li></ul><h4>Berechtigungen</h4><ul><li>Bluetooth in der Nähe: Laser finden und steuern. Der Standort wird nicht genutzt.</li><li>Mitteilungen (optional): Hinweis nach Updates.</li><li>Über anderen Apps einblenden (optional): Neustart nach Updates.</li></ul></div>';
@@ -843,6 +843,7 @@ const INTRO = [
   {art: 'feedback', t: 'Feedback & Updates', p: 'Unten in der Leiste: Feedback mit Vorauswahl und Einstellungen. Neue Versionen findet LaserWerk bei jedem Öffnen selbst.'}
 ];
 const NEWS = [
+  {v: '1.6', art: 'scene', t: 'Räume selbst wählen', p: 'Unter Messen → Plan → 4 · Räume legst du fest, welche Räume du misst (Nummer antippen) und in welcher Reihenfolge (↑ ↓). Im Messmodus tippst du auf den Raumnamen und springst direkt in einen anderen Raum.'},
   {v: '1.5', art: 'grid', t: 'Grobe Übersicht', p: 'Unter Messen → Plan → Punkte jetzt „Grobe Übersicht“ wählen: etwa 10, 20, 30 oder 50 Punkte pro Raum, gleichmäßig verteilt. Für genaue Werte später aufs feste Raster wechseln – gemessene Punkte bleiben.'},
   {v: '1.5', art: 'learn', t: 'Raum fertig', p: 'Im Messmodus springst du mit „Raum fertig“ jederzeit in den nächsten Raum. Keine feste Punktzahl mehr – die Auswertung nimmt, was gemessen ist.'},
   {v: '1.4', art: 'feedback', t: 'Updates direkt von GitHub', p: 'LaserWerk sucht bei jedem Start im Repo catcar727/laserwerk nach neuen Versionen und installiert sie auf Wunsch selbst – danach öffnet sich die App wieder.'},

@@ -75,3 +75,12 @@
 .kkeys i{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-2px;margin-right:5px;box-sizing:border-box}
 .kkeys i.hz{background:repeating-linear-gradient(45deg,#4ac16d 0 3px,#173 3px 6px)}
 .kper{width:64px;font-size:15px;padding:6px 0;text-align:center}
+/* 1.6 Raumauswahl */
+.knum{flex:none;width:30px;height:30px;border-radius:50%;border:1px solid var(--line2);color:var(--mu);font-size:13px;display:inline-flex;align-items:center;justify-content:center;font-variant-numeric:tabular-nums}
+.knum.on{background:var(--tx);color:#000;border-color:var(--tx);font-weight:600}
+.rowx.off .l{color:var(--mu)}
+.ring-btn[disabled]{opacity:.25}
+.kz.off{fill:rgba(0,0,0,.55);stroke:rgba(255,255,255,.25)}
+button.kroom{width:100%;align-items:center;gap:4px;justify-content:flex-start}
+button.kroom svg{width:16px;height:16px;fill:none;stroke:var(--tx2);stroke-width:1.8}
+button.kroom span{margin-left:auto}

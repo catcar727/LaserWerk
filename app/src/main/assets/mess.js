@@ -103,7 +103,7 @@ const MS = (() => {
     if (!o.noImg) s += `<image class="kimg" href="${im.src}" x="${-c.px[0] * kx}" y="${-c.px[1] * ky}" width="${im.w * kx}" height="${im.h * ky}" preserveAspectRatio="none"/>`;
     p.rooms.forEach(r => {
       const cur = o.room && o.room === r.id;
-      r.zones.forEach(z => { s += `<polygon class="kz${cur ? ' cur' : ''}${r.level ? '' : ' nolv'}" points="${z.poly.map(q => q.join(',')).join(' ')}"/>`; });
+      r.zones.forEach(z => { s += `<polygon class="kz${cur ? ' cur' : ''}${r.level ? '' : ' nolv'}${r.measure === false ? ' off' : ''}" points="${z.poly.map(q => q.join(',')).join(' ')}"/>`; });
     });
     /* Heatmap-Zellen */
     if (o.heat) {
@@ -204,9 +204,10 @@ const MS = (() => {
       return;
     }
     const p = S.p, an = KM.analyze(p);
-    const tot = p.points.filter(x => x.status !== 'excl').length, done = p.points.filter(x => x.status === 'done').length;
+    const act = p.points.filter(x => x.status !== 'excl' && KM.roomActive(p, x.room));
+    const tot = act.length, done = act.filter(x => x.status === 'done').length, nAct = p.rooms.filter(r => r.measure !== false).length;
     let h = `<div class="kh-top"><button class="kproj" data-k="proj"><span class="page-t">${esc(p.name)}</span><svg viewBox="0 0 24 24"><path d="M7 10l5 5 5-5"/></svg></button>${p.demo ? '<span class="demo">DEMO</span>' : ''}</div>
-      <div class="kprog"><i style="width:${tot ? done / tot * 100 : 0}%"></i></div><div class="muted ksub">${done} von ${tot} Punkten gemessen${an.locked.length ? ' · <span class="tagw">Session ungeprüft</span>' : ''}</div>
+      <div class="kprog"><i style="width:${tot ? done / tot * 100 : 0}%"></i></div><div class="muted ksub">${done} von ${tot} Punkten gemessen${nAct < p.rooms.length ? ' · ' + nAct + ' von ' + p.rooms.length + ' Räumen' : ''}${an.locked.length ? ' · <span class="tagw">Session ungeprüft</span>' : ''}</div>
       <div class="chips row ktabs">${TABS.map(t => `<button class="chip ${S.tab === t[0] ? 'on' : ''}" data-tab="${t[0]}">${t[1]}</button>`).join('')}</div><div id="kTab"></div>`;
     root.innerHTML = h;
     ({plan: rPlan, mess: rMess, werte: rWerte, ausw: rAusw, mat: rMat, exp: rExp})[S.tab](an);
@@ -232,7 +233,11 @@ const MS = (() => {
       : `<div class="chips">${[250, 500, 750, 1000].map(g => `<button class="chip ${p.grid.g === g ? 'on' : ''}" data-grid="${g}">${g / 10} cm</button>`).join('')}</div>
       <div class="f2"><div><label>Ursprung X (mm)</label><input class="inp" id="gOx" inputmode="numeric" value="${p.grid.ox}"></div><div><label>Ursprung Y (mm)</label><input class="inp" id="gOy" inputmode="numeric" value="${p.grid.oy}"></div></div>`) + `
       <p class="muted ks">Im Messmodus kannst du mit „Raum fertig“ jederzeit zum nächsten Raum springen – es muss nicht jeder Punkt gemessen werden. Punkte neu erzeugen behält alle gemessenen, übersprungenen, ausgeschlossenen und Zusatzpunkte samt Nummer. Nur offene Rasterpunkte werden ersetzt.</p><button class="btn ${c.grid ? '' : 'solid'} wide" data-k="grid">${p.points.length ? 'Raster neu erzeugen' : 'Punkte erzeugen'}</button>`);
-    h += sec('4 · Räume & Reihenfolge', '', p.roomOrder.map((id, i) => { const r = roomById(id), n = p.points.filter(x => x.room === id).length; return `<div class="rowx"><div class="l">${esc(r.code)} · ${esc(r.name)}<small>${n} Punkte · ${m2(r.area)}${r.level ? '' : ' · nicht nivellieren'}${r.zones.length > 1 ? ' · ' + r.zones.length + ' Teilflächen' : ''}</small></div><button class="ring-btn small" data-up="${i}" aria-label="Nach oben"><svg viewBox="0 0 24 24"><path d="M7 14l5-5 5 5"/></svg></button><button class="btn" data-room="${id}">Ändern</button></div>`; }).join('') + '<p class="muted ks">Gemessen wird raumweise in Schlangenlinien. Start im offenen Bereich (FT).</p>');
+    let no = 0;
+    h += sec('4 · Räume & Reihenfolge', p.rooms.filter(r => r.measure !== false).length + ' von ' + p.rooms.length + ' ausgewählt', p.roomOrder.map((id, i) => {
+      const r = roomById(id), on = r.measure !== false, pts = p.points.filter(x => x.room === id), d = pts.filter(x => x.status === 'done').length;
+      return `<div class="rowx kroomrow${on ? '' : ' off'}"><button class="knum${on ? ' on' : ''}" data-ract="${id}" aria-label="${on ? 'Abwählen' : 'Auswählen'}">${on ? ++no : '–'}</button><div class="l">${esc(r.code)} · ${esc(r.name)}<small>${on ? (d ? d + '/' : '') + pts.length + ' Punkte' : 'wird nicht gemessen'} · ${m2(r.area)}${r.level ? '' : ' · nicht nivellieren'}</small></div><button class="ring-btn small" data-mv="${i}:-1" aria-label="Nach oben" ${i ? '' : 'disabled'}><svg viewBox="0 0 24 24"><path d="M7 14l5-5 5 5"/></svg></button><button class="ring-btn small" data-mv="${i}:1" aria-label="Nach unten" ${i < p.roomOrder.length - 1 ? '' : 'disabled'}><svg viewBox="0 0 24 24"><path d="M7 10l5 5 5-5"/></svg></button><button class="btn" data-room="${id}">…</button></div>`;
+    }).join('') + `<div class="acts" style="margin-top:10px"><button class="chip" data-rall="1">Alle auswählen</button><button class="chip" data-rall="0">Keinen</button></div><p class="muted ks">Nummer antippen = Raum an- oder abwählen. Mit ↑ ↓ legst du fest, in welcher Reihenfolge du misst. Innerhalb eines Raums geht es in Schlangenlinien. Im Messmodus kannst du außerdem jederzeit in einen anderen Raum springen.</p>`);
     h += sec('5 · Laserreferenz', ok(c.ref), `<label class="muted" style="font-size:11.5px">Beschreibung der Referenz</label><input class="inp" id="rDesc" placeholder="z. B. Linie ca. 1 m über Boden, Markierung an 4 Wänden" value="${esc(p.ref.desc)}">
       <div class="f2"><div><label>Ungefähre Höhe (mm)</label><input class="inp" id="rH" inputmode="numeric" value="${p.ref.heightMm}"></div><div><label>Plausibel von–bis (mm)</label><input class="inp" id="rPl" inputmode="numeric" value="${p.plaus.min}–${p.plaus.max}"></div></div>
       <p class="muted ks">Feste horizontale Laserlinie, an mehreren Wänden dauerhaft markieren. Bei Laserwechsel die Referenz übertragen und unter Auswertung → Sessions mit einem Kontrollpunkt prüfen.</p><button class="btn ${c.ref ? '' : 'solid'} wide" data-k="ref">${c.ref ? 'Gespeichert' : 'Referenz bestätigen'}</button>`);
@@ -357,7 +362,7 @@ const MS = (() => {
     let h = laserStrip();
     if (!ses.verified) h += `<div class="kls warn">Session „${esc(ses.name)}“ ist noch nicht geprüft. Messwerte werden gespeichert, aber erst nach dem Kontrollpunkt ausgewertet. <button class="btn" data-k="verify">Kontrollpunkt</button></div>`;
     h += `<div class="kmm">
-      <div class="kroom">${esc(r.name)}<span>${rd}/${rp.length}</span></div>
+      <button class="kroom" data-k="roomPick">${esc(r.name)} <svg viewBox="0 0 24 24"><path d="M7 10l5 5 5-5"/></svg><span>${rd}/${rp.length}</span></button>
       <div class="klabel">${esc(pt.label)}${pt.kind !== 'grid' ? `<small>${KIND[pt.kind]}</small>` : ''}</div>
       <div class="kmini" id="kMini">${mapSVG({vb, room: r.id, cur: pt.id, next: nx && nx.room === r.id ? nx.id : null, noImg: false, noNames: true})}</div>
       <div class="kpos">Reihe ${rowNo} · Platz ${place} von ${row.length} ${row.length > 1 && row[0].x < row[row.length - 1].x ? '(von links)' : ''}<br>${f1(dl, 2)} m von links · ${f1(dt, 2)} m von oben · ${f1(dr, 2)} m von rechts · ${f1(db, 2)} m von unten</div>
@@ -636,7 +641,10 @@ const MS = (() => {
     const gr = t.closest('[data-grid]'); if (gr) { p.grid.g = +gr.dataset.grid; p.confirm.grid = false; persist(); return render(); }
     const gm = t.closest('[data-gmode]'); if (gm) { p.grid.mode = gm.dataset.gmode; if (!p.grid.perRoom) p.grid.perRoom = 20; p.confirm.grid = false; persist(); return render(); }
     const pr = t.closest('[data-per]'); if (pr) { p.grid.perRoom = +pr.dataset.per; p.confirm.grid = false; persist(); return render(); }
-    const up = t.closest('[data-up]'); if (up) { const i = +up.dataset.up; if (i > 0) { const o = p.roomOrder; [o[i - 1], o[i]] = [o[i], o[i - 1]]; KM.orderPoints(p); persist(); } return render(); }
+    const mv = t.closest('[data-mv]'); if (mv) { const [i, d] = mv.dataset.mv.split(':').map(Number); if (KM.moveRoom(p, i, d)) persist(); return render(); }
+    const ra = t.closest('[data-ract]'); if (ra) { const r = roomById(ra.dataset.ract); r.measure = r.measure === false; persist(); return render(); }
+    const rall = t.closest('[data-rall]'); if (rall) { p.rooms.forEach(r => r.measure = rall.dataset.rall === '1'); persist(); return render(); }
+    const rp = t.closest('[data-rpick]'); if (rp) { const r = roomById(rp.dataset.rpick); r.measure = true; const f = KM.firstInRoom(p, r.id); if (f) { p.pos.cur = f.id; S.ret = null; } persist(); $('#sheet').hidden = true; S.tab = 'mess'; return render(); }
     const rm = t.closest('[data-room]'); if (rm) return roomSheet(rm.dataset.room);
     const fs = t.closest('[data-fst]'); if (fs) { S.fst = fs.dataset.fst; return render(); }
     const fr = t.closest('[data-froom]'); if (fr) { S.froom = fr.dataset.froom; return render(); }
@@ -670,6 +678,13 @@ const MS = (() => {
       case 'save': return saveCur();
       case 'skip': { const pt = curPoint(); if (!pt) return; KM.setStatus(p, pt.id, 'skip'); const nx = S.ret ? ptById(S.ret) : KM.nextOpen(p, pt.id); S.ret = null; p.pos.cur = nx ? nx.id : null; if (!persist()) toast('Speichern fehlgeschlagen'); toast(pt.label + ' übersprungen'); return render(); }
       case 'last': return lastEdit();
+      case 'roomPick': {
+        let no = 0;
+        openSheet('Raum wählen', p.roomOrder.map(id => { const r = roomById(id), on = r.measure !== false, pts = p.points.filter(x => x.room === id && x.status !== 'excl'), d = pts.filter(x => x.status === 'done').length;
+          return `<div class="rowx${on ? '' : ' off'}"><span class="knum${on ? ' on' : ''}">${on ? ++no : '–'}</span><div class="l">${esc(r.name)}<small>${d}/${pts.length} gemessen${on ? '' : ' · nicht ausgewählt'}</small></div><button class="btn${on ? ' solid' : ''}" data-rpick="${id}">${on ? 'Hier messen' : 'Auswählen & messen'}</button></div>`; }).join('') + '<p class="muted ks">Reihenfolge und Auswahl änderst du unter Plan → 4 · Räume & Reihenfolge.</p>');
+        $('#sheetBody').onclick = onClick;
+        return;
+      }
       case 'roomDone': {
         const pt = curPoint(); if (!pt) return; const r = roomById(pt.room);
         const open = p.points.filter(x => x.room === r.id && x.status === 'open').length;

@@ -1,4 +1,4 @@
-{"app":"LaserWerk","package":"de.hitzler.laserwerk","version":"1.5","versionCode":6,
- "url":"https://raw.githubusercontent.com/catcar727/LaserWerk/main/apk/laserwerk-1.5-release.apk",
- "size":333185,"sha256":"bee811538c69411d3d36fb26e4ce8d97e72dc4051121c16c020cec035ba02218","date":"2026-12-12",
- "notes":"Grobe Übersicht: etwa 10–50 Punkte pro Raum statt festem Raster. Neuer Knopf „Raum fertig“ im Messmodus – keine feste Punktzahl mehr nötig. Später aufs feste Raster wechseln, Messwerte bleiben."}
+{"app":"LaserWerk","package":"de.hitzler.laserwerk","version":"1.6","versionCode":7,
+ "url":"https://raw.githubusercontent.com/catcar727/LaserWerk/main/apk/laserwerk-1.6-release.apk",
+ "size":333185,"sha256":"df5d172b653b33cc99cab091375a25162f0f789b5c6e41659abecab91416e595","date":"2026-12-12",
+ "notes":"Räume selbst wählen: unter Plan → Räume an- und abwählen und die Reihenfolge mit ↑ ↓ festlegen. Im Messmodus über den Raumnamen direkt in einen anderen Raum springen."}

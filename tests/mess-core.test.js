@@ -145,4 +145,19 @@ t('Raum fertig: offene Punkte werden ausgelassen und nicht mehr angeboten', () =
   assert(!KM.analyze(p).final, 'grobe Übersicht ist nie endgültig');
   KM.undo(p); assert.strictEqual(p.points.filter(x => x.room === ft.id && x.status === 'open').length, 1);
 });
+
+t('Räume abwählen und Reihenfolge ändern', () => {
+  const p = KM.newProject('R'); p.grid.mode = 'room'; p.grid.perRoom = 10; KM.generateGrid(p);
+  const he = p.rooms.find(r => r.code === 'HE'), ft = p.rooms.find(r => r.code === 'FT');
+  const labels = p.points.map(x => x.id + x.label);
+  const iHE = p.roomOrder.indexOf(he.id); for (let i = iHE; i > 0; i--) KM.moveRoom(p, i, -1);
+  assert.strictEqual(p.points[0].room, he.id, 'HE zuerst');
+  assert.deepStrictEqual(p.points.map(x => x.id + x.label).sort(), labels.sort(), 'Nummern stabil');
+  ft.measure = false;
+  let cur = null, seen = new Set();
+  for (let k = 0; k < 200; k++) { const n = KM.nextOpen(p, cur); if (!n) break; seen.add(n.room); KM.setMeasurement(p, n.id, 1000); cur = n.id; }
+  assert(!seen.has(ft.id), 'FT wird nicht angeboten');
+  const an = KM.analyze(p); assert(an.coverage > 0.99, 'Abdeckung nur über ausgewählte Räume');
+  assert.strictEqual(KM.firstInRoom(p, ft.id).room, ft.id);
+});
 console.log(n + ' Tests bestanden');
