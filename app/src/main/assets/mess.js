@@ -482,7 +482,7 @@ const MS = (() => {
       <label class="muted" style="font-size:11.5px;display:block;margin-top:12px">Manueller Zielabstand zur Laserlinie (mm, leer = automatisch)</label><input class="inp" data-mat="manualZ" inputmode="numeric" value="${p.mat.manualZ != null ? p.mat.manualZ : ''}" placeholder="automatisch: ${an.minD != null ? an.minD - p.mat.minLayer : ''}">
       <p class="muted ks">z = höchster Punkt − Mindestschicht. Mindest- und Maximalschicht hängen vom Produkt ab. Gefälle zu Abläufen, Treppen- und Türanschlüsse sowie Bewegungsfugen gesondert beachten. Räume mit Sollgefälle unter Plan → Räume aus der Nivellierung nehmen.</p>`);
     h += sec('Laser-Sessions', p.sessions.length + '', p.sessions.map(s => { const n = Object.values(p.meas).filter(m => m.ses === s.id).length; return `<div class="rowx"><div class="l">${esc(s.name)}${s.id === p.curSession ? ' · aktiv' : ''}<small>${s.ref ? 'Referenz' : 'Offset ' + (s.verified ? (s.offset > 0 ? '+' : '') + s.offset + ' mm' : 'ungeprüft')}${s.ctrl ? ' · Kontrolle ' + esc((ptById(s.ctrl.pt) || {}).label || '') + ': ' + s.ctrl.ref + ' → ' + s.ctrl.ses : ''} · ${n} Werte</small></div>${s.id !== p.curSession ? `<button class="btn" data-ses="${s.id}">Aktiv</button>` : ''}${!s.verified ? `<button class="btn solid" data-k="verify">Prüfen</button>` : ''}</div>`; }).join('') +
-      '<button class="btn wide" data-k="newSes">Laser umgestellt – neue Session</button><p class="muted ks">Musste die Laserhöhe geändert werden, misst du einen unveränderten Kontrollpunkt neu. Offset = alter Wert − neuer Wert. Rohwerte bleiben unverändert gespeichert.</p>');
+      '<button class="btn wide" data-k="moveLaser">Laser versetzen (Assistent)</button><p class="muted ks">Musste die Laserhöhe geändert werden, misst du einen unveränderten Kontrollpunkt neu. Offset = alter Wert − neuer Wert. Rohwerte bleiben unverändert gespeichert.</p>');
     tabEl().innerHTML = h;
     bindMap($('#kHeat'), (q, t) => {
       const el = t && t.closest && t.closest('[data-hp]'); if (!el) return;
@@ -506,6 +506,124 @@ const MS = (() => {
       if (!persist()) return $('#vMsg').textContent = 'Speichern fehlgeschlagen';
       $('#sheet').hidden = true; toast('Session geprüft · Offset ' + (off > 0 ? '+' : '') + off + ' mm'); render();
     };
+  }
+
+
+  /* ================= Assistent: Laser in einen anderen Raum versetzen =================
+     Schritte: Raum wählen → Übergabepunkt (mit altem Standort gemessen) → Laser umstellen → Übergabepunkt neu messen → weiter messen */
+  function distToRoom(r, pt) {
+    if (KM.inRoom([pt.x, pt.y], r)) return 0;
+    return Math.min(...r.zones.map(z => { const b = KM.bbox([z.poly]); return Math.hypot(Math.max(b.x0 - pt.x, 0, pt.x - b.x1), Math.max(b.y0 - pt.y, 0, pt.y - b.y1)); }));
+  }
+  const refOk = (p, pt) => { const m = p.meas[pt.id]; if (!m) return false; const s = KM.session(p, m.ses); return !!(s && s.verified); };
+  /* bester Übergabepunkt: mit dem aktuellen Standort gemessen und möglichst nah am Zielraum */
+  function handoverPlan(p, r) {
+    const meas = p.points.filter(pt => refOk(p, pt) && pt.status !== 'excl').map(pt => ({pt, d: distToRoom(r, pt) - (pt.kind === 'kontroll' ? 400 : 0)})).sort((a, b) => a.d - b.d);
+    if (meas.length && meas[0].d <= 1500) return {ctrl: meas[0].pt, measureFirst: false};
+    /* sonst: Punkt im Zielraum, der dem bisher gemessenen Bereich am nächsten liegt (meist an der Tür) */
+    const anchor = meas.length ? meas[0].pt : ptById(p.pos.cur || '') || null;
+    const cand = p.points.filter(pt => pt.room === r.id && pt.status !== 'excl');
+    if (!cand.length) return {ctrl: meas.length ? meas[0].pt : null, measureFirst: false};
+    if (!anchor) return {ctrl: cand[0], measureFirst: true};
+    cand.sort((a, b) => Math.hypot(a.x - anchor.x, a.y - anchor.y) - Math.hypot(b.x - anchor.x, b.y - anchor.y));
+    return {ctrl: cand[0], measureFirst: true};
+  }
+  const STEPS = ['Ziel', 'Übergabe', 'Umstellen', 'Kontrolle', 'Fertig'];
+  function wizHead(i) { return `<div class="kwz">${STEPS.map((t, k) => `<span class="${k < i ? 'ok' : k === i ? 'on' : ''}">${k < i ? '✓' : k + 1}<small>${t}</small></span>`).join('<i></i>')}</div>`; }
+  function wizMini(pt, r) {
+    const b = KM.bbox(r.zones.map(z => z.poly).concat([[[pt.x, pt.y]]])), pad = 700;
+    return `<div class="kmini wz">${mapSVG({vb: [b.x0 - pad, b.y0 - pad, b.x1 - b.x0 + pad * 2, b.y1 - b.y0 + pad * 2], room: r.id, cur: pt.id, noNames: false, allPts: true})}</div>`;
+  }
+  function moveWizard(step, data) {
+    const p = S.p; data = data || S.mw || {}; S.mw = data;
+    const close = () => { $('#sheet').hidden = true; S.mw = null; };
+    if (step === 0) {
+      const curR = (ptById(p.pos.cur || '') || {}).room;
+      openSheet('Laser versetzen', wizHead(0) + `<p class="wz-q">In welchen Raum stellst du den Laser?</p>` +
+        p.roomOrder.map(id => { const r = roomById(id), pts = p.points.filter(x => x.room === id && x.status !== 'excl'), d = pts.filter(x => x.status === 'done').length;
+          return `<button class="kwr${id === curR ? ' cur' : ''}" data-wr="${id}"><b>${esc(r.name)}</b><small>${d}/${pts.length} gemessen${r.measure === false ? ' · nicht ausgewählt' : ''}${id === curR ? ' · hier misst du gerade' : ''}</small></button>`; }).join(''));
+      $('#sheetBody').onclick = e => { const b = e.target.closest('[data-wr]'); if (!b) return; moveWizard(1, {room: b.dataset.wr}); };
+      return;
+    }
+    const r = roomById(data.room);
+    if (step === 1) {
+      const plan = handoverPlan(p, r);
+      if (!plan.ctrl) { openSheet('Laser versetzen', wizHead(1) + '<p class="wz-q">Noch kein Messwert vorhanden.</p><p>Wenn noch nichts gemessen ist, musst du nichts übertragen: Stell den Laser einfach in den neuen Raum und miss los.</p><button class="btn solid wide big" id="wzGo">Laser steht – messen</button>'); $('#wzGo').onclick = () => moveWizard(4, data); return; }
+      data.ctrl = plan.ctrl.id;
+      const pt = plan.ctrl, cr = roomById(pt.room);
+      if (plan.measureFirst && !refOk(p, pt)) {
+        openSheet('Laser versetzen', wizHead(1) + `<p class="wz-q">Laser noch <b>nicht</b> bewegen.</p>
+          <p>Miss zuerst mit dem <b style="font-weight:500">jetzigen</b> Standort den Übergabepunkt <b style="font-weight:500">${esc(pt.label)}</b> in ${esc(cr.name)} – er liegt am nächsten an dem, was du schon gemessen hast. Markier die Stelle mit Kreuz oder Klebeband.</p>
+          ${wizMini(pt, r)}
+          <div class="kinw"><input id="wzIn" class="kin" inputmode="numeric" pattern="[0-9]*" enterkeyhint="done" placeholder="––––"><span>mm</span></div><div id="wzMsg" class="kmsg"></div>
+          <button class="btn solid wide big" id="wzGo">Gemessen – weiter</button><button class="btn wide" id="wzAlt">Anderen Punkt wählen</button>`);
+        const go = () => { const v = KM.parseInput($('#wzIn').value, p.plaus); if (v.empty || v.err) { $('#wzMsg').textContent = v.err || 'Bitte Wert eingeben'; return; }
+          if (!commit(pt.id, v.v)) { $('#wzMsg').textContent = 'Speichern fehlgeschlagen'; return; } pt.kind = pt.kind === 'grid' ? 'kontroll' : pt.kind; pt.touched = true; persist(); vib(); moveWizard(2, data); };
+        $('#wzGo').onclick = go; $('#wzIn').onkeydown = e => { if (e.key === 'Enter') go(); }; setTimeout(() => $('#wzIn').focus(), 80);
+        $('#wzAlt').onclick = () => pickCtrl(data); return;
+      }
+      openSheet('Laser versetzen', wizHead(1) + `<p class="wz-q">Dein Übergabepunkt: <b>${esc(pt.label)}</b></p>
+        <p>Er ist schon mit ${KM.norm(p, pt.id)} mm gemessen und liegt ${distToRoom(r, pt) ? 'nah an ' + esc(r.name) : 'in ' + esc(r.name)}. Markier die Stelle am Boden, falls noch nicht geschehen. Vom neuen Standort musst du sie mit dem Laser erreichen.</p>
+        ${wizMini(pt, r)}
+        <button class="btn solid wide big" id="wzGo">Passt – weiter</button><button class="btn wide" id="wzAlt">Anderen Punkt wählen</button>`);
+      $('#wzGo').onclick = () => { if (pt.kind === 'grid') { pt.kind = 'kontroll'; pt.touched = true; persist(); } moveWizard(2, data); };
+      $('#wzAlt').onclick = () => pickCtrl(data); return;
+    }
+    if (step === 2) {
+      const pt = ptById(data.ctrl);
+      openSheet('Laser versetzen', wizHead(2) + `<p class="wz-q">Jetzt den Laser umstellen.</p>
+        <div class="rowx"><div class="l">1 · Laser in ${esc(r.name)} aufstellen<small>So, dass die Linie den Übergabepunkt ${esc(pt.label)} und möglichst den ganzen Raum trifft.</small></div></div>
+        <div class="rowx"><div class="l">2 · Einschalten und warten<small>Bis er sich selbst waagerecht ausgerichtet hat und die Linien ruhig stehen. Die Höhe ist egal.</small></div></div>
+        <div id="wzLas"></div>
+        <button class="btn solid wide big" id="wzGo">Laser steht</button>`);
+      const upd = () => { const e = $('#wzLas'); if (!e || !S.mw || S.mw !== data) return; e.innerHTML = typeof conn !== 'undefined' && conn === 'on' && tilt && live() ? (tiltBad() ? '<div class="kls warn">Laser steht noch zu schief</div>' : `<div class="kls ok">Laser waagerecht · X ${f1(tilt.x, 2)}° · Y ${f1(tilt.y, 2)}°</div>`) : ''; setTimeout(upd, 800); };
+      upd();
+      $('#wzGo').onclick = () => { if (typeof tiltBad === 'function' && tiltBad() && !confirm('Der Laser meldet, dass er zu schief steht. Trotzdem weiter?')) return; KM.newSession(p, 'Standort ' + r.code); persist(); S.tiltBase = null; moveWizard(3, data); };
+      return;
+    }
+    if (step === 3) {
+      const pt = ptById(data.ctrl), ref = KM.norm(p, pt.id);
+      openSheet('Laser versetzen', wizHead(3) + `<p class="wz-q">Miss den Übergabepunkt ${esc(pt.label)} jetzt nochmal.</p><p>Vorher: ${ref} mm. Der neue Wert darf ganz anders sein, der Laser steht ja auf anderer Höhe.</p>
+        ${wizMini(pt, r)}
+        <div class="kinw"><input id="wzIn" class="kin" inputmode="numeric" pattern="[0-9]*" enterkeyhint="done" placeholder="––––"><span>mm</span></div><div id="wzMsg" class="kmsg"></div>
+        <button class="btn solid wide big" id="wzGo">Übernehmen</button>`);
+      const go = () => {
+        const v = KM.parseInput($('#wzIn').value, p.plaus); if (v.empty || v.err) { $('#wzMsg').textContent = v.err || 'Bitte Wert eingeben'; return; }
+        const off = KM.verifySession(p, p.curSession, pt.id, v.v);
+        if (off == null) { $('#wzMsg').textContent = 'Das hat nicht geklappt – bitte nochmal.'; return; }
+        if (!persist()) { $('#wzMsg').textContent = 'Speichern fehlgeschlagen'; return; }
+        vib(); data.off = off; moveWizard(4, data);
+      };
+      $('#wzGo').onclick = go; $('#wzIn').onkeydown = e => { if (e.key === 'Enter') go(); }; setTimeout(() => $('#wzIn').focus(), 80);
+      return;
+    }
+    if (step === 4) {
+      r.measure = true;
+      const f = KM.firstInRoom(p, r.id); if (f) { p.pos.cur = f.id; S.ret = null; }
+      persist();
+      openSheet('Laser versetzen', wizHead(4) + `<p class="wz-q">Fertig – der Laser ist übertragen.</p>
+        ${data.off != null ? `<p>Höhenunterschied zum alten Standort: <b style="font-weight:500">${data.off > 0 ? '+' : ''}${data.off} mm</b>. LaserWerk rechnet ihn automatisch auf alle neuen Werte, du tippst einfach ab, was du misst.</p>` : ''}
+        ${Math.abs(data.off || 0) > 400 ? '<div class="kls warn">Ungewöhnlich großer Unterschied. Prüfe, ob du wirklich denselben Punkt gemessen hast.</div>' : ''}
+        <button class="btn solid wide big" id="wzGo">${f ? 'Weiter mit ' + esc(f.label) + ' in ' + esc(r.name) : 'Weiter messen'}</button>`);
+      $('#wzGo').onclick = () => { close(); S.tab = 'mess'; render(); };
+    }
+  }
+  function pickCtrl(data) {
+    const p = S.p, r = roomById(data.room);
+    const list = p.points.filter(pt => pt.status !== 'excl').map(pt => ({pt, d: distToRoom(r, pt)})).sort((a, b) => a.d - b.d).slice(0, 30);
+    openSheet('Übergabepunkt wählen', `<p>Nimm einen Punkt, den du vom alten und vom neuen Standort mit dem Laser triffst – z. B. in der Tür.</p>` +
+      list.map(o => `<div class="rowx"><div class="l">${esc(o.pt.label)}<small>${esc(roomById(o.pt.room).name)}${refOk(p, o.pt) ? ' · gemessen ' + KM.norm(p, o.pt.id) + ' mm' : ' · noch nicht gemessen'}${o.d ? ' · ' + f1(o.d / 1000, 1) + ' m entfernt' : ''}</small></div><button class="btn" data-pc="${o.pt.id}">Wählen</button></div>`).join(''));
+    $('#sheetBody').onclick = e => { const b = e.target.closest('[data-pc]'); if (!b) return; const pt = ptById(b.dataset.pc);
+      data.ctrl = pt.id; if (refOk(p, pt)) { if (pt.kind === 'grid') { pt.kind = 'kontroll'; pt.touched = true; persist(); } moveWizard(2, data); }
+      else { const h = handoverPlan; data.forced = pt.id; forceMeasure(pt, data); } };
+  }
+  function forceMeasure(pt, data) {
+    const p = S.p, r = roomById(data.room);
+    openSheet('Laser versetzen', wizHead(1) + `<p class="wz-q">Laser noch <b>nicht</b> bewegen.</p><p>Miss mit dem jetzigen Standort ${esc(pt.label)} und markier die Stelle.</p>${wizMini(pt, r)}
+      <div class="kinw"><input id="wzIn" class="kin" inputmode="numeric" pattern="[0-9]*" enterkeyhint="done" placeholder="––––"><span>mm</span></div><div id="wzMsg" class="kmsg"></div><button class="btn solid wide big" id="wzGo">Gemessen – weiter</button>`);
+    const go = () => { const v = KM.parseInput($('#wzIn').value, p.plaus); if (v.empty || v.err) { $('#wzMsg').textContent = v.err || 'Bitte Wert eingeben'; return; }
+      if (!commit(pt.id, v.v)) { $('#wzMsg').textContent = 'Speichern fehlgeschlagen'; return; } if (pt.kind === 'grid') pt.kind = 'kontroll'; pt.touched = true; persist(); vib(); moveWizard(2, data); };
+    $('#wzGo').onclick = go; $('#wzIn').onkeydown = e => { if (e.key === 'Enter') go(); }; setTimeout(() => $('#wzIn').focus(), 80);
   }
 
   /* ---------- Material ---------- */
@@ -707,21 +825,11 @@ const MS = (() => {
         if (!persist()) toast('Speichern fehlgeschlagen'); else toast(pt.label + ' als nicht messbar markiert · unter „Werte“ wieder aktivierbar');
         return render();
       }
-      case 'moveLaser': {
-        const nRef = Object.values(p.meas).filter(m => { const s = KM.session(p, m.ses); return s && s.verified; }).length;
-        openSheet('Laser versetzen', `<p>Damit alle Werte vergleichbar bleiben, braucht LaserWerk einen <b style="font-weight:500">Kontrollpunkt</b>: einen Punkt, den du vom alten <i>und</i> vom neuen Laserstandort aus messen kannst.</p>
-          <div class="rowx"><div class="l">1 · Vor dem Versetzen<small>Einen Punkt nahe dem neuen Bereich messen, falls noch nicht geschehen. Am besten im Durchgang oder in der Tür. Markier die Stelle am Boden.</small></div></div>
-          <div class="rowx"><div class="l">2 · Laser versetzen<small>Laser aufstellen, waagerecht ausrichten lassen, Höhe beliebig.</small></div></div>
-          <div class="rowx"><div class="l">3 · Kontrollpunkt neu messen<small>Denselben Punkt vom neuen Standort messen. LaserWerk rechnet den Unterschied als Offset auf alle neuen Werte. Rohwerte bleiben unverändert gespeichert.</small></div></div>
-          ${nRef ? '' : '<p class="tagw">Es gibt noch keinen gemessenen Punkt. Erst mindestens einen Punkt messen, dann versetzen.</p>'}
-          <button class="btn solid wide" id="mlGo" ${nRef ? '' : 'disabled'}>Laser ist versetzt – Kontrollpunkt messen</button>`);
-        if (nRef) $('#mlGo').onclick = () => { KM.newSession(p, 'Standort ' + (p.sessions.length + 1)); persist(); S.tiltBase = null; render(); verifySheet(); };
-        return;
-      }
+      case 'moveLaser': { const cs = KM.session(p, p.curSession); if (cs && !cs.verified) return verifySheet(); return moveWizard(0); }
       case 'roomPick': {
         let no = 0;
         openSheet('Raum wählen', p.roomOrder.map(id => { const r = roomById(id), on = r.measure !== false, pts = p.points.filter(x => x.room === id && x.status !== 'excl'), d = pts.filter(x => x.status === 'done').length;
-          return `<div class="rowx${on ? '' : ' off'}"><span class="knum${on ? ' on' : ''}">${on ? ++no : '–'}</span><div class="l">${esc(r.name)}<small>${d}/${pts.length} gemessen${on ? '' : ' · nicht ausgewählt'}</small></div><button class="btn${on ? ' solid' : ''}" data-rpick="${id}">${on ? 'Hier messen' : 'Auswählen & messen'}</button></div>`; }).join('') + '<p class="muted ks">Reihenfolge und Auswahl änderst du unter Plan → 4 · Räume & Reihenfolge.</p>');
+          return `<div class="rowx${on ? '' : ' off'}"><span class="knum${on ? ' on' : ''}">${on ? ++no : '–'}</span><div class="l">${esc(r.name)}<small>${d}/${pts.length} gemessen${on ? '' : ' · nicht ausgewählt'}</small></div><button class="btn${on ? ' solid' : ''}" data-rpick="${id}">${on ? 'Hier messen' : 'Auswählen & messen'}</button></div>`; }).join('') + '<button class="btn wide" data-k="moveLaser">Laser in einen anderen Raum versetzen …</button><p class="muted ks">Reihenfolge und Auswahl änderst du unter Plan → 4 · Räume & Reihenfolge.</p>');
         $('#sheetBody').onclick = onClick;
         return;
       }

@@ -93,3 +93,18 @@ button.kroom span{margin-left:auto}
 .kstats.sm b{font-size:24px}
 .kmini.zs{height:22vh;margin-top:10px}
 .kmm .big-row+.big-row{margin-top:8px}
+/* 1.8 Assistent Laser versetzen */
+.kwz{display:flex;align-items:flex-start;gap:0;margin:2px 0 16px}
+.kwz span{flex:none;width:26px;height:26px;border-radius:50%;border:1px solid var(--line2);color:var(--mu);font-size:12px;display:flex;align-items:center;justify-content:center;position:relative}
+.kwz span small{position:absolute;top:30px;left:50%;transform:translateX(-50%);font-size:10px;white-space:nowrap;color:var(--mu)}
+.kwz span.on{background:var(--tx);color:#000;border-color:var(--tx);font-weight:600}
+.kwz span.on small{color:var(--tx)}
+.kwz span.ok{border-color:var(--beam);color:var(--beam)}
+.kwz i{flex:1;height:1px;background:var(--line2);margin-top:13px}
+.wz-q{font-size:20px;font-weight:300;line-height:1.35;margin:26px 0 8px;color:var(--tx)}
+.wz-q b{font-weight:500}
+.kwr{display:block;width:100%;text-align:left;border:1px solid var(--line2);border-radius:14px;padding:12px 14px;margin-top:8px}
+.kwr b{font-weight:400;font-size:16px;display:block}
+.kwr small{font-size:12px;color:var(--mu)}
+.kwr.cur{border-color:var(--mu)}
+.kmini.wz{height:24vh;margin:10px 0}

@@ -4,7 +4,7 @@
 const N = window.N || null;
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const esc = t => String(t == null ? '' : t).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
-const VER = N ? N.version() : '1.7';
+const VER = N ? N.version() : '1.8';
 const APP = 'LaserWerk', UPD_REPO = 'catcar727/laserwerk';
 const UPD_URL = 'https://raw.githubusercontent.com/' + UPD_REPO + '/main/latest.json';
 const LS = {
@@ -843,6 +843,7 @@ const INTRO = [
   {art: 'feedback', t: 'Feedback & Updates', p: 'Unten in der Leiste: Feedback mit Vorauswahl und Einstellungen. Neue Versionen findet LaserWerk bei jedem Öffnen selbst.'}
 ];
 const NEWS = [
+  {v: '1.8', art: 'remote', t: 'Laser versetzen – Schritt für Schritt', p: 'Tipp im Messmodus auf „Laser versetzen“ und wähl den Raum. LaserWerk sucht den passenden Übergabepunkt, sagt dir, was du vorher noch messen musst, wartet bis der Laser steht und rechnet den Höhenunterschied selbst ein.'},
   {v: '1.7', art: 'tilt', t: 'Zwischenstand beim Messen', p: 'Unter der Eingabe siehst du jetzt laufend: höchster und tiefster Punkt bisher, Unterschied im Raum, eine Mini-Heatmap des Raums und die letzten Werte. Die Auswertung funktioniert auch mit wenigen Punkten.'},
   {v: '1.7', art: 'learn', t: 'Nicht messbar & Laser versetzen', p: 'Neue Knöpfe im Messmodus: „Nicht messbar“ für verstellte Stellen und „Laser versetzen“ – führt dich mit Kontrollpunkt durch den Standortwechsel, damit alle Werte vergleichbar bleiben.'},
   {v: '1.6', art: 'scene', t: 'Räume selbst wählen', p: 'Unter Messen → Plan → 4 · Räume legst du fest, welche Räume du misst (Nummer antippen) und in welcher Reihenfolge (↑ ↓). Im Messmodus tippst du auf den Raumnamen und springst direkt in einen anderen Raum.'},

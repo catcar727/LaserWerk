@@ -1,4 +1,4 @@
-{"app":"LaserWerk","package":"de.hitzler.laserwerk","version":"1.7","versionCode":8,
- "url":"https://raw.githubusercontent.com/catcar727/LaserWerk/main/apk/laserwerk-1.7-release.apk",
- "size":333185,"sha256":"11059155c23f2646afc78d327ca536d681a9ff9eaac2b90378097ebeea74744c","date":"2026-12-12",
- "notes":"Zwischenstand im Messmodus (höchster/tiefster Punkt bisher, Mini-Heatmap des Raums, letzte Werte). Neue Knöpfe „Nicht messbar“ und „Laser versetzen“ mit geführtem Kontrollpunkt."}
+{"app":"LaserWerk","package":"de.hitzler.laserwerk","version":"1.8","versionCode":9,
+ "url":"https://raw.githubusercontent.com/catcar727/LaserWerk/main/apk/laserwerk-1.8-release.apk",
+ "size":337281,"sha256":"aeae71b18bea06fd422fbe565eaab668f7e3188ef121dc4c6c0d508909b23d62","date":"2026-12-12",
+ "notes":"Laser versetzen Schritt für Schritt: Raum wählen, LaserWerk sucht den Übergabepunkt, sagt was vorher zu messen ist, wartet bis der Laser steht und rechnet den Höhenunterschied selbst ein. Dazu Zwischenstand im Messmodus und „Nicht messbar“."}
