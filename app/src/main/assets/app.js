@@ -4,7 +4,7 @@
 const N = window.N || null;
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const esc = t => String(t == null ? '' : t).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
-const VER = N ? N.version() : '1.8';
+const VER = N ? N.version() : '1.9';
 const APP = 'LaserWerk', UPD_REPO = 'catcar727/laserwerk';
 const UPD_URL = 'https://raw.githubusercontent.com/' + UPD_REPO + '/main/latest.json';
 const LS = {
@@ -843,6 +843,7 @@ const INTRO = [
   {art: 'feedback', t: 'Feedback & Updates', p: 'Unten in der Leiste: Feedback mit Vorauswahl und Einstellungen. Neue Versionen findet LaserWerk bei jedem Öffnen selbst.'}
 ];
 const NEWS = [
+  {v: '1.9', art: 'learn', t: 'Eingabe immer sichtbar', p: 'Beim Eintippen eines Messwerts sitzt die Eingabezeile jetzt direkt über der Tastatur – mit Punktnummer, großem Wert und „Speichern & weiter“. Nichts wird mehr verdeckt.'},
   {v: '1.8', art: 'remote', t: 'Laser versetzen – Schritt für Schritt', p: 'Tipp im Messmodus auf „Laser versetzen“ und wähl den Raum. LaserWerk sucht den passenden Übergabepunkt, sagt dir, was du vorher noch messen musst, wartet bis der Laser steht und rechnet den Höhenunterschied selbst ein.'},
   {v: '1.7', art: 'tilt', t: 'Zwischenstand beim Messen', p: 'Unter der Eingabe siehst du jetzt laufend: höchster und tiefster Punkt bisher, Unterschied im Raum, eine Mini-Heatmap des Raums und die letzten Werte. Die Auswertung funktioniert auch mit wenigen Punkten.'},
   {v: '1.7', art: 'learn', t: 'Nicht messbar & Laser versetzen', p: 'Neue Knöpfe im Messmodus: „Nicht messbar“ für verstellte Stellen und „Laser versetzen“ – führt dich mit Kontrollpunkt durch den Standortwechsel, damit alle Werte vergleichbar bleiben.'},
@@ -1022,3 +1023,32 @@ renderHero(''); renderLaser(); pushKeys();
 setTimeout(() => { if (!resumePendingUpdate()) checkUpdate(false); }, 2600);
 setTimeout(() => { try { const v = N ? N.updatedTo() : ''; if (v) toast(APP + ' ' + v + ' ist installiert'); } catch (e) {} }, 2300);
 setTimeout(() => { if (N && cfg.autoConnect && cfg.lastAddr && N.btAllowed() && N.btOn() && conn === 'off') startScan(); }, 1800);
+
+/* ================= Tastatur ================= */
+/* Android meldet, wie weit die Tastatur die App verdeckt. Dann bekommt der Body die Klasse kb
+   und das fokussierte Feld wird in den sichtbaren Bereich geschoben. */
+let imeH = 0;
+function keepFocusVisible() {
+  const el = document.activeElement; if (!el || !/INPUT|TEXTAREA/.test(el.tagName)) return;
+  if (el.closest('.kentry')) return; // Messmodus: Eingabeleiste sitzt fest über der Tastatur
+  const sc = el.closest('.sheet-in') || el.closest('.view'); if (!sc) return;
+  /* Feld und den Bestätigen-Knopf direkt darunter sichtbar machen */
+  const r = el.getBoundingClientRect(); let bottom = r.bottom;
+  const btn = [...sc.querySelectorAll('.btn.solid')].find(b => { const q = b.getBoundingClientRect(); return q.top >= r.top && q.top - r.bottom < 200; });
+  if (btn) bottom = btn.getBoundingClientRect().bottom;
+  const limit = window.innerHeight - imeH - 12;
+  if (bottom > limit) sc.scrollTop += bottom - limit;
+  else if (r.top < 70) sc.scrollTop -= 70 - r.top;
+}
+window.onIme = h => {
+  imeH = h || 0;
+  document.body.classList.toggle('kb', imeH > 40);
+  setTimeout(keepFocusVisible, 60);
+};
+document.addEventListener('focusin', () => setTimeout(keepFocusVisible, 250));
+/* Ohne Meldung von Android (z. B. im Browser): sichtbaren Bereich über visualViewport schätzen */
+if (window.visualViewport) visualViewport.addEventListener('resize', () => {
+  if (N && imeH) return;
+  const h = Math.max(0, window.innerHeight - visualViewport.height);
+  if (!N) { document.documentElement.style.setProperty('--ime', h + 'px'); window.onIme(h); }
+});

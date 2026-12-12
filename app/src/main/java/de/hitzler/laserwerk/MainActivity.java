@@ -174,18 +174,28 @@ public class MainActivity extends Activity {
     private void pushInsets(WindowInsets ins) {
         if (ins == null || !ready) return;
         float d = getResources().getDisplayMetrics().density;
-        int top, bot;
+        int top, bot, over = 0;
         if (Build.VERSION.SDK_INT >= 30) {
             android.graphics.Insets i = ins.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
             android.graphics.Insets ime = ins.getInsets(WindowInsets.Type.ime());
             top = i.top;
-            bot = Math.max(i.bottom, ime.bottom);
+            bot = i.bottom;
+            /* Wie weit verdeckt die Tastatur die WebView wirklich? (bei adjustResize auf älteren Geräten: 0) */
+            if (ime.bottom > 0) {
+                int[] l = new int[2];
+                web.getLocationInWindow(l);
+                int gap = getWindow().getDecorView().getHeight() - (l[1] + web.getHeight());
+                over = Math.max(0, ime.bottom - Math.max(0, gap));
+            }
         } else {
             top = ins.getSystemWindowInsetTop();
             bot = ins.getSystemWindowInsetBottom();
         }
+        int imeDp = Math.round(over / d);
         js("document.documentElement.style.setProperty('--sat','" + Math.round(top / d) + "px');"
-                + "document.documentElement.style.setProperty('--sab','" + Math.round(bot / d) + "px')");
+                + "document.documentElement.style.setProperty('--sab','" + Math.round(bot / d) + "px');"
+                + "document.documentElement.style.setProperty('--ime','" + imeDp + "px');"
+                + "window.onIme&&onIme(" + imeDp + ")");
     }
 
     private void js(final String code) {

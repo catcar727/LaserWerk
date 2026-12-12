@@ -367,9 +367,10 @@ const MS = (() => {
       <div class="kmini" id="kMini">${mapSVG({vb, room: r.id, cur: pt.id, next: nx && nx.room === r.id ? nx.id : null, noImg: false, noNames: true})}</div>
       <div class="kpos">Reihe ${rowNo} · Platz ${place} von ${row.length} ${row.length > 1 && row[0].x < row[row.length - 1].x ? '(von links)' : ''}<br>${f1(dl, 2)} m von links · ${f1(dt, 2)} m von oben · ${f1(dr, 2)} m von rechts · ${f1(db, 2)} m von unten</div>
       ${m ? `<div class="kold">Bisher ${m.raw} mm · ändern und speichern überschreibt (Verlauf bleibt)</div>` : ''}
+      <div class="kentry"><div class="kentry-l"><b>${esc(pt.label)}</b> · ${esc(r.name)}${m ? ' · bisher ' + m.raw + ' mm' : ''}</div>
       <div class="kinw"><input id="mIn" class="kin" inputmode="numeric" pattern="[0-9]*" enterkeyhint="done" autocomplete="off" placeholder="––––"><span>mm</span></div>
       <div id="mMsg" class="kmsg"></div>
-      <button class="btn solid wide big" data-k="save">Speichern &amp; weiter</button>
+      <button class="btn solid wide big" data-k="save">Speichern &amp; weiter</button></div>
       <div class="big-row"><button class="btn" data-k="skip">Überspringen</button><button class="btn" data-k="last">Letzten bearbeiten</button><button class="btn" data-k="undo">Rückgängig</button></div>
       <div class="big-row"><button class="btn" data-k="nope">Nicht messbar</button><button class="btn" data-k="moveLaser">Laser versetzen</button><button class="btn" data-k="roomDone">Raum fertig</button></div>
       ${zwischenstand(an, r, pt)}

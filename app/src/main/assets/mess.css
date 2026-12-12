@@ -108,3 +108,19 @@ button.kroom span{margin-left:auto}
 .kwr small{font-size:12px;color:var(--mu)}
 .kwr.cur{border-color:var(--mu)}
 .kmini.wz{height:24vh;margin:10px 0}
+/* 1.9 Tastatur: Eingabe immer sichtbar */
+:root{--ime:0px}
+.kentry-l{display:none}
+body.kb nav{display:none}
+body.kb .view{padding-bottom:calc(var(--ime) + 24px)}
+body.kb #toast{bottom:auto;top:calc(var(--sat) + 70px)}
+body.kb .sheet{padding-bottom:var(--ime)}
+body.kb .sheet-in{max-height:calc(100vh - var(--ime) - var(--sat) - 20px);padding-bottom:16px}
+body.kb .kentry{position:fixed;left:0;right:0;bottom:var(--ime);z-index:1500;background:var(--bg);border-top:1px solid var(--line2);padding:10px 22px 12px;box-shadow:0 -12px 30px rgba(0,0,0,.85)}
+body.kb .kentry-l{display:block;font-size:13px;color:var(--tx2);text-align:left}
+body.kb .kentry-l b{color:var(--tx);font-weight:500;font-size:15px}
+body.kb .kentry .kinw{margin:2px 0}
+body.kb .kentry .kin{font-size:44px;padding:0}
+body.kb .kentry .kmsg{min-height:0;margin:4px 0}
+body.kb .kentry .btn.big{margin-top:6px;padding:12px}
+body.kb #v-mess{padding-bottom:calc(var(--ime) + 190px)}

@@ -1,4 +1,4 @@
-{"app":"LaserWerk","package":"de.hitzler.laserwerk","version":"1.8","versionCode":9,
- "url":"https://raw.githubusercontent.com/catcar727/LaserWerk/main/apk/laserwerk-1.8-release.apk",
- "size":337281,"sha256":"aeae71b18bea06fd422fbe565eaab668f7e3188ef121dc4c6c0d508909b23d62","date":"2026-12-12",
- "notes":"Laser versetzen Schritt für Schritt: Raum wählen, LaserWerk sucht den Übergabepunkt, sagt was vorher zu messen ist, wartet bis der Laser steht und rechnet den Höhenunterschied selbst ein. Dazu Zwischenstand im Messmodus und „Nicht messbar“."}
+{"app":"LaserWerk","package":"de.hitzler.laserwerk","version":"1.9","versionCode":10,
+ "url":"https://raw.githubusercontent.com/catcar727/LaserWerk/main/apk/laserwerk-1.9-release.apk",
+ "size":337281,"sha256":"4084a5597b9be9c6a6830990c348dda168cf65de6778ac49dbecf02737096687","date":"2026-12-12",
+ "notes":"Eingabe immer sichtbar: Beim Eintippen sitzt die Eingabezeile mit Punktnummer, Wert und „Speichern & weiter“ direkt über der Tastatur. Auch im Assistenten und in Fenstern rutschen Feld und Knopf über die Tastatur."}
