@@ -560,10 +560,75 @@ public class MainActivity extends Activity {
         }
 
         /* Musiksteuerung: Medientasten an die laufende Musik-App, Lautstärke des Medienkanals */
+        /* Musiktitel über die aktiven Mediensitzungen (braucht Benachrichtigungszugriff) */
+        private android.media.session.MediaController musCtl() {
+            if (!musicAccess()) return null;
+            try {
+                android.media.session.MediaSessionManager msm = (android.media.session.MediaSessionManager) getSystemService(MEDIA_SESSION_SERVICE);
+                java.util.List<android.media.session.MediaController> l = msm.getActiveSessions(new android.content.ComponentName(MainActivity.this, MusicListener.class));
+                if (l == null || l.isEmpty()) return null;
+                for (android.media.session.MediaController c : l) {
+                    android.media.session.PlaybackState st = c.getPlaybackState();
+                    if (st != null && st.getState() == android.media.session.PlaybackState.STATE_PLAYING) return c;
+                }
+                return l.get(0);
+            } catch (Exception e) { return null; }
+        }
+        @JavascriptInterface public boolean musicAccess() {
+            String en = android.provider.Settings.Secure.getString(getContentResolver(), "enabled_notification_listeners");
+            return en != null && en.contains(getPackageName());
+        }
+        @JavascriptInterface public void openMusicAccess() {
+            h.post(() -> {
+                try {
+                    Intent i;
+                    if (Build.VERSION.SDK_INT >= 30) {
+                        i = new Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS);
+                        i.putExtra(android.provider.Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, new android.content.ComponentName(MainActivity.this, MusicListener.class).flattenToString());
+                    } else i = new Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS);
+                    startActivity(i);
+                } catch (Exception e) {
+                    try { startActivity(new Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)); } catch (Exception e2) {}
+                }
+            });
+        }
+        @JavascriptInterface public void openAppInfo() {
+            h.post(() -> { try { startActivity(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:" + getPackageName()))); } catch (Exception e) {} });
+        }
+        @JavascriptInterface public String musicInfo() {
+            android.media.session.MediaController c = musCtl();
+            if (c == null) return "";
+            try {
+                org.json.JSONObject o = new org.json.JSONObject();
+                android.media.MediaMetadata md = c.getMetadata();
+                if (md != null) {
+                    CharSequence t = md.getText(android.media.MediaMetadata.METADATA_KEY_TITLE);
+                    CharSequence a = md.getText(android.media.MediaMetadata.METADATA_KEY_ARTIST);
+                    if (a == null) a = md.getText(android.media.MediaMetadata.METADATA_KEY_ALBUM_ARTIST);
+                    o.put("t", t == null ? "" : t.toString()); o.put("a", a == null ? "" : a.toString());
+                }
+                String pkg = c.getPackageName(); String app = pkg;
+                try { app = getPackageManager().getApplicationLabel(getPackageManager().getApplicationInfo(pkg, 0)).toString(); } catch (Exception e) {}
+                o.put("app", app);
+                android.media.session.PlaybackState st = c.getPlaybackState();
+                o.put("play", st != null && st.getState() == android.media.session.PlaybackState.STATE_PLAYING);
+                return o.toString();
+            } catch (Exception e) { return ""; }
+        }
+
         @JavascriptInterface public int media(String cmd) {
             android.media.AudioManager am = (android.media.AudioManager) getSystemService(AUDIO_SERVICE);
             if (am == null) return -1;
             try {
+                android.media.session.MediaController mc = ("toggle".equals(cmd) || "next".equals(cmd) || "prev".equals(cmd)) ? musCtl() : null;
+                if (mc != null) {
+                    android.media.session.MediaController.TransportControls tc = mc.getTransportControls();
+                    android.media.session.PlaybackState st = mc.getPlaybackState();
+                    if ("next".equals(cmd)) tc.skipToNext();
+                    else if ("prev".equals(cmd)) tc.skipToPrevious();
+                    else if (st != null && st.getState() == android.media.session.PlaybackState.STATE_PLAYING) tc.pause(); else tc.play();
+                    cmd = "";
+                }
                 int code = 0;
                 if ("toggle".equals(cmd)) code = KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE;
                 else if ("next".equals(cmd)) code = KeyEvent.KEYCODE_MEDIA_NEXT;

@@ -80,13 +80,50 @@ const MS = (() => {
       if (d == null && S.est) { d = KM.estimate(p, i.pt, an); est = d != null; }
       let v = null, cut = false, thick = false, flat = false;
       if (d != null) {
-        if (S.hm === 'grind') { if (i.layer != null && !est) { const dep = (S.ab || 3) - i.layer; if (dep > 0) v = dep; else flat = true; } }
+        if (S.hm === 'grind') { if (i.layer != null && !est) { const dep = (S.ab || 3) + p.mat.minLayer - i.layer; if (dep > 0) v = dep; else flat = true; } }
         else if (S.hm === 'height') v = an.maxD != null ? an.maxD - d : null;
-        else if (i.room.level && an.z != null) { v = d - (i.room.finish || 0) - an.z; cut = v < 0; thick = v > p.mat.maxLayer; }
+        else if (i.room.level && zr(an, i.room) != null) { v = d - (i.room.finish || 0) - zr(an, i.room); cut = v < 0; thick = v > p.mat.maxLayer; }
       }
       out.push({i, d, v, est, cut, thick, flat});
     });
     return out;
+  }
+  const zr = (an, r) => an.zRooms && an.zRooms[r.id] != null ? an.zRooms[r.id] : null;
+  /* Produkt-Vorlagen: Richtwerte, die Angaben auf dem Sack haben Vorrang */
+  const TPL = [
+    {n: 'Ausgleichsmasse dünn', d: '1–10 mm', cons: 1.5, minLayer: 1, maxLayer: 10, bag: 25},
+    {n: 'Ausgleichsmasse Standard', d: '2–30 mm', cons: 1.6, minLayer: 2, maxLayer: 30, bag: 25},
+    {n: 'Ausgleichsmasse dick', d: '5–60 mm', cons: 1.7, minLayer: 5, maxLayer: 60, bag: 25},
+    {n: 'Fließ-/Schnellestrich', d: '20–80 mm', cons: 2.0, minLayer: 20, maxLayer: 80, bag: 25}];
+  /* Analyse mit anderer Zielart oder ohne bestimmte Punkte – für Vergleiche */
+  function anWith(o) {
+    const p = S.p, q = Object.assign({}, p, {mat: Object.assign({}, p.mat, o.mat || {})});
+    if (o.drop) q.points = p.points.map(pt => o.drop.has(pt.id) ? Object.assign({}, pt, {status: 'excl'}) : pt);
+    return KM.analyze(q);
+  }
+  const maxOf = an => { const ly = an.all.filter(i => i.layer != null); return ly.length ? Math.max(...ly.map(i => i.layer)) : null; };
+  const meanOf = an => { const ly = an.all.filter(i => i.layer != null); return ly.length ? ly.reduce((t, i) => t + Math.max(0, i.layer), 0) / ly.length : null; };
+  /* Hinweis, wenn die nötige Schicht über der Maximalschicht des Produkts liegt */
+  function thickHint(an, maxL) {
+    const p = S.p, mx = p.mat.maxLayer; if (maxL == null || maxL <= mx) return '';
+    const th = an.all.filter(i => i.tooThick), rooms = [...new Set(th.map(i => i.room.code))];
+    const area = th.reduce((t, i) => { const g = KM.cellOf(p, i.pt) / 1000; return t + g * g; }, 0);
+    const need = Math.ceil(maxL / 5) * 5, fit = TPL.filter(t => t.maxLayer >= maxL);
+    return `<div class="kls warn kthick"><b>${th.length} Punkte</b> (≈ ${f1(area, 1)} m²${rooms.length ? ' · ' + rooms.join(', ') : ''}) brauchen mehr als die ${f1(mx, 0)} mm deines Produkts. Möglichkeiten:
+      <ul><li>Produkt bis mindestens ${need} mm wählen${fit.length ? ' – z. B. Vorlage „' + fit[0].n + '“ unter Material' : ''}</li><li>In ${Math.ceil(maxL / mx)} Lagen arbeiten (jede ≤ ${f1(mx, 0)} mm, Zwischentrocknung und Grundierung nach Hersteller)</li>${p.mat.zMode !== 'room' ? '<li>„Ziel je Raum“ einschalten, wenn nicht alle Räume schwellenlos ineinander übergehen müssen</li>' : ''}<li>Tiefe Stellen vorab mit Estrich oder Mörtel auffüllen</li></ul></div>`;
+  }
+  /* Zielart: eine gemeinsame Höhe für alles oder je Raum eine eigene */
+  function zBlock(an) {
+    const p = S.p, room = an.zMode === 'room';
+    const other = anWith({mat: {zMode: room ? 'common' : 'room'}});
+    const A = room ? other : an, B = room ? an : other;
+    const col = (o, t, on) => `<div class="kzc${on ? ' on' : ''}"><small>${t}</small><b>${maxOf(o) != null ? f1(maxOf(o), 0) : '–'} mm</b><span>max. Schicht · Ø ${meanOf(o) != null ? f1(meanOf(o), 0) : '–'} mm</span><span>${f1(o.kg, 0)} kg · ${o.bags} Säcke${p.mat.price ? ' · ' + f1(o.cost, 0) + ' €' : ''}</span></div>`;
+    let h = `<div class="chips"><button class="chip ${room ? '' : 'on'}" data-zm="common">Gemeinsame Höhe</button><button class="chip ${room ? 'on' : ''}" data-zm="room">Ziel je Raum</button></div>
+      <div class="kzcmp">${col(A, 'Gemeinsame Höhe', !room)}${col(B, 'Ziel je Raum', room)}</div>
+      <p class="muted ks">${room ? 'Jeder Raum wird für sich eben – an Türen zwischen nicht verbundenen Räumen entsteht ein Absatz. Räume, die ohne Schwelle ineinander übergehen müssen, hier verbinden: Sie bekommen eine gemeinsame Höhe.' : 'Alle nivellierten Räume bekommen exakt dieselbe Höhe – keine Absätze an den Türen, aber die tiefste Stelle im ganzen Keller bestimmt die Dicke.'}</p>`;
+    if (room) h += '<div class="fb-l">Schwellenlos verbunden</div>' + p.rooms.filter(r => r.level && !r.exclude).map(r => { const o = an.rooms.find(x => x.room === r);
+      return `<div class="rowx"><div class="l">${esc(r.code)} · ${esc(r.name)}<small>${o && o.z != null ? 'Ziel ' + Math.round(o.z) + ' mm' + (o.maxLayer != null ? ' · max. Schicht ' + f1(o.maxLayer, 0) + ' mm' : '') : 'noch keine Werte'}</small></div><button class="chip ${r.link ? 'on' : ''}" data-zlink="${r.id}">${r.link ? 'verbunden' : 'eigene Höhe'}</button></div>`; }).join('');
+    return h;
   }
   function heatRange(hv, an) {
     if (S.hm === 'grind') return [0, Math.max(1, S.ab || 3)];
@@ -240,7 +277,7 @@ const MS = (() => {
     h += '<div id="kTab"></div>';
     root.innerHTML = h;
     ({plan: rPlan, mess: rMess, werte: rWerte, ausw: rAusw, mat: rMat, exp: rExp})[S.tab](an);
-    padLayout();
+    padLayout(); if (typeof syncNav === 'function') syncNav();
     if (N) N.keepScreen((S.tab === 'mess' && p.settings.keepAwake) || (cfg.keepScreen && conn === 'on'));
   }
   const tabEl = () => $('#kTab');
@@ -499,6 +536,7 @@ const MS = (() => {
         <div class="mleg"><i style="background:linear-gradient(90deg,${VIR.join(',')})"></i><span>tief</span><span>hoch</span></div>
         ${S.selM ? '<div class="mhint">Punkte antippen, die nicht mitzählen sollen</div>' : S.exM ? `<div class="mhint tap">${S.exA ? 'Gegenüberliegende Ecke antippen' : 'Bereich ausschließen: erste Ecke antippen'} · <button data-k="exCancel">Abbrechen</button></div>` : addMode() ? '<div class="mhint">Freie Stelle antippen = neuer Punkt</div>' : ''}
       </div>
+      ${S.back && !S.selM ? `<div class="mtools selbar kback"><span>Ausreißer prüfen</span><button class="mt" data-k="backAusw">‹ Zurück zur Auswertung</button></div>` : ''}
       ${S.selM ? `<div class="mtools selbar"><span>${S.selM.size} gewählt</span><button class="mt on warm" data-k="selEx">Ausschließen</button><button class="mt" data-k="selIn">Aufnehmen</button><button class="mt" data-k="selCancel">Abbrechen</button></div>` : `<div class="mtools"><button class="mt${S.overview ? ' on' : ''}" data-k="ovw">${S.overview ? 'Zum Raum' : 'Übersicht'}</button><button class="mt${addMode() ? ' on warm' : ''}" data-k="addMode">＋ Punkt</button><button class="mt${autoNext() ? ' on' : ''}" data-k="auto">Auto ›</button><button class="mt" data-k="rot" aria-label="Karte drehen">⟳</button><button class="mt" data-k="undo" aria-label="Rückgängig">↶</button></div>`}
       <div class="mentry">${entry}</div></div>`;
     padLayout();
@@ -648,18 +686,26 @@ const MS = (() => {
         const mx = ly.reduce((x, y) => y.layer > x.layer ? y : x), maxL = mx.layer, mean = ly.reduce((t, i) => t + Math.max(0, i.layer), 0) / ly.length, ok = maxL <= p.mat.maxLayer, cut = ly.filter(i => i.cut).length;
         h += `<div class="kneed ${ok ? 'ok' : 'bad'}"><small>Nötige Schichtdicke, um alles auszugleichen</small><b>${f1(maxL, 0)} mm</b>
           <span>an der tiefsten Stelle (${esc(mx.pt.label)}) · im Schnitt ${f1(mean, 0)} mm · dünnste Stelle ${f1(p.mat.minLayer, 0)} mm</span>
-          <em>${ok ? '✓ Passt: liegt innerhalb der Maximalschicht von ' + f1(p.mat.maxLayer, 0) + ' mm' : '✕ Zu dick: Maximalschicht ist ' + f1(p.mat.maxLayer, 0) + ' mm – in mehreren Lagen arbeiten, anderes Produkt wählen oder hohe Stellen ausschließen/abtragen'}${cut ? ' · ' + cut + ' Punkte müssten abgetragen werden' : ''}</em></div>`;
+          <em>${ok ? '✓ Passt: liegt innerhalb der Maximalschicht von ' + f1(p.mat.maxLayer, 0) + ' mm' : '✕ Zu dick: Maximalschicht ist ' + f1(p.mat.maxLayer, 0) + ' mm'}${cut ? ' · ' + cut + ' Punkte müssten abgetragen werden' : ''}${an.zMode === 'room' ? ' · Ziel je Raum' : ''}</em></div>` + thickHint(an, maxL);
       } }
     h += `<div class="kstats">
       <div><b>${an.diff}</b><small>mm Höhenunterschied</small></div>
       <div><b>${Math.round(an.coverage * 100)} %</b><small>gemessen</small></div>
-      <div><b>${an.z != null ? Math.round(an.z) : '–'}</b><small>mm Zielabstand${an.zAuto ? '' : ' (manuell)'}</small></div>
+      <div><b>${an.zMode === 'room' ? 'je Raum' : an.z != null ? Math.round(an.z) : '–'}</b><small>${an.zMode === 'room' ? 'Zielhöhe' : 'mm Zielabstand' + (an.zAuto ? '' : ' (manuell)')}</small></div>
       <div><b>${an.rooms.filter(o => o.maxLayer != null).length ? f1(Math.max(...an.rooms.filter(o => o.maxLayer != null).map(o => o.maxLayer)), 0) : '–'}</b><small>mm max. Schicht</small></div></div>
       <div class="rowx"><div class="l">▲ Höchster Bodenpunkt<small>${esc(an.highest.pt.label)} · ${esc(an.highest.room.name)}</small></div><span>${an.minD} mm</span></div>
       <div class="rowx"><div class="l">▼ Tiefster Bodenpunkt<small>${esc(an.lowest.pt.label)} · ${esc(an.lowest.room.name)}</small></div><span>${an.maxD} mm</span></div>`;
     const hv = heatValues(an);
     h += sec('Heatmap', '', `<div class="chips"><button class="chip ${S.hm === 'height' ? 'on' : ''}" data-hm="height">Bodenhöhe</button><button class="chip ${S.hm === 'layer' ? 'on' : ''}" data-hm="layer">Schichtdicke</button><button class="chip ${S.est ? 'on' : ''}" data-k="est">Lücken schätzen</button><button class="chip ${S.hm === 'grind' ? 'on' : ''}" data-hm="grind">Abtrag</button><button class="chip" data-k="toPdf">PDF ›</button></div>
       <div class="kmapw heat" id="kHeat">${mapSVG({heat: true, an, hv, noImg: true})}</div><div id="kHtip" class="muted ks">Feld antippen für Details.</div>${legend(hv, an)}`);
+    { const ol = outliers(an), ms = an.all.filter(i => i.d != null && !i.room.exclude);
+      const sorted = ms.map(i => i.d).sort((a, b) => a - b), q = f => sorted[Math.min(sorted.length - 1, Math.max(0, Math.round(f * (sorted.length - 1))))];
+      const core = sorted.length >= 10 ? q(0.95) - q(0.05) : null;
+      h += sec('Plausibilität', ol.length ? ol.length + ' auffällig' : 'unauffällig', `<p class="muted ks">Der Höhenunterschied ist immer höchster minus tiefster Punkt – ein einzelner Ausreißer reicht für einen großen Wert.${core != null ? ` Ohne die obersten und untersten 5 % der Punkte sind es <b style="color:var(--tx);font-weight:500">${core} mm</b> statt ${an.diff} mm.` : ''}</p>` +
+        (ol.length ? (() => { const w = anWith({drop: new Set(ol.map(o => o.i.pt.id))}), m1 = maxOf(an), m2v = maxOf(w);
+          return `<div class="kzcmp"><div class="kzc"><small>Mit allen Punkten</small><b>${m1 != null ? f1(m1, 0) : '–'} mm</b><span>Δ ${an.diff} mm · Ø ${f1(meanOf(an) || 0, 0)} mm</span><span>${f1(an.kg, 0)} kg</span></div><div class="kzc on"><small>Ohne die ${ol.length} auffälligen</small><b>${m2v != null ? f1(m2v, 0) : '–'} mm</b><span>Δ ${w.diff != null ? w.diff : '–'} mm · Ø ${f1(meanOf(w) || 0, 0)} mm</span><span>${f1(w.kg, 0)} kg</span></div></div><p class="muted ks">Nur zur Ansicht – ausgeschlossen wird nichts. Tippe einen Punkt an, um ihn auf der Karte nachzumessen, zu korrigieren oder auszuschließen.</p>`; })() + '<div class="fb-l">Weichen stark von ihren Nachbarn ab</div>' + ol.slice(0, 8).map(o => `<div class="rowx kgo" data-gopt="${o.i.pt.id}"><div class="l">${esc(o.i.pt.label)} · ${esc(o.i.room.name)}<small>${o.i.d} mm · Nachbarn ≈ ${Math.round(o.med)} mm · ${o.dev > 0 ? 'tiefer' : 'höher'} um ${Math.abs(Math.round(o.dev))} mm</small><small class="kwarn">Tippfehler, Fuge, Schwelle oder Laser verstellt?</small></div><span class="kgoa">Karte ›</span></div>`).join('')
+          : '<p class="muted ks">Keine Punkte, die stark von ihren direkten Nachbarn abweichen (Grenze 15 mm).</p>') +
+        '<button class="btn wide" data-k="ai">Messwerte & Heatmap teilen (für ChatGPT oder Claude)</button>'); }
     { const g = grindPlan(an, S.ab || 3), hi = an.all.filter(i => i.d != null && !i.room.exclude).sort((x, y) => x.d - y.d).slice(0, 8);
       if (g) h += sec('Höchste Punkte – lohnt sich Abtragen?', '', `<p class="muted ks">Schleifst oder fräst du die höchsten Stellen ab, wird die Ausgleichsschicht überall dünner. Wähle, wie viel du abtragen würdest:</p>
         <div class="chips">${[2, 3, 5, 8, 10, 15].map(a => `<button class="chip ${(S.ab || 3) === a ? 'on' : ''}" data-ab="${a}">${a} mm</button>`).join('')}</div>
@@ -668,10 +714,11 @@ const MS = (() => {
         ${g.maxNow > p.mat.maxLayer && g.maxNew <= p.mat.maxLayer ? '<div class="kls ok">Mit diesem Abtrag passt die Schicht in die Maximalschicht deines Produkts.</div>' : ''}
         <button class="btn wide" data-hm="grind">Auf der Karte zeigen</button>
         <div class="fb-l">Die höchsten Punkte</div>` + hi.map((i, k) => { const ab = an.minD != null ? i.d - an.minD : 0; return `<div class="rowx kw" data-pt="${i.pt.id}"><div class="l">${k + 1}. ${esc(i.pt.label)} · ${esc(i.room.name)}<small>${i.d - an.minD === 0 ? 'höchster Punkt' : ab + ' mm unter dem höchsten'} · ${an.maxD - i.d} mm über dem tiefsten</small></div><span>${i.d} mm</span></div>`; }).join('')); }
-    h += sec('Je Raum', '', an.rooms.filter(o => o.n).map(o => `<div class="rowx"><div class="l">${esc(o.room.code)} · ${esc(o.room.name)}<small>${o.measured}/${o.n} gemessen${o.minD != null ? ' · ' + o.minD + '–' + o.maxD + ' mm (Δ ' + (o.maxD - o.minD) + ')' : ''}${o.meanLayer != null ? ' · Ø Schicht ' + f1(o.meanLayer, 1) + ' mm' : ''}${o.cutCount ? ' · <span class="tagw">' + o.cutCount + '× Abtrag</span>' : ''}${o.thickCount ? ' · <span class="tagw">' + o.thickCount + '× zu dick</span>' : ''}${o.room.level ? '' : ' · nicht nivelliert'}</small></div></div>`).join(''));
+    h += sec('Zielhöhe: gemeinsam oder je Raum', '', zBlock(an));
+    h += sec('Je Raum', '', an.rooms.filter(o => o.n).map(o => `<div class="rowx"><div class="l">${esc(o.room.code)} · ${esc(o.room.name)}<small>${o.measured}/${o.n} gemessen${o.minD != null ? ' · ' + o.minD + '–' + o.maxD + ' mm (Δ ' + (o.maxD - o.minD) + ')' : ''}${o.meanLayer != null ? ' · Ø Schicht ' + f1(o.meanLayer, 1) + ' mm · max. ' + f1(o.maxLayer, 0) + ' mm' : ''}${o.room.level ? '' : ' · nicht nivelliert'}${o.room.exclude ? ' · ausgeschlossen' : ''}</small>${o.cutCount || o.thickCount ? `<small class="kwarn">${[o.cutCount ? o.cutCount + '× Abtrag' : '', o.thickCount ? o.thickCount + '× zu dick' : ''].filter(Boolean).join(' · ')}</small>` : ''}</div></div>`).join(''));
     h += sec('Ziel & Schicht', '', `<div class="f2"><div><label>Mindestschicht (mm)</label><input class="inp" data-mat="minLayer" inputmode="decimal" value="${f1(p.mat.minLayer, 1)}"></div><div><label>Max. Schicht Produkt (mm)</label><input class="inp" data-mat="maxLayer" inputmode="decimal" value="${f1(p.mat.maxLayer, 1)}"></div></div>
       <label class="muted" style="font-size:11.5px;display:block;margin-top:12px">Manueller Zielabstand zur Laserlinie (mm, leer = automatisch)</label><input class="inp" data-mat="manualZ" inputmode="numeric" value="${p.mat.manualZ != null ? p.mat.manualZ : ''}" placeholder="automatisch: ${an.minD != null ? an.minD - p.mat.minLayer : ''}">
-      <p class="muted ks">z = höchster Punkt − Mindestschicht. Mindest- und Maximalschicht hängen vom Produkt ab. Gefälle zu Abläufen, Treppen- und Türanschlüsse sowie Bewegungsfugen gesondert beachten. Räume mit Sollgefälle unter Plan → Räume aus der Nivellierung nehmen.</p>`);
+      <p class="muted ks">${an.zMode === 'room' ? 'Bei „Ziel je Raum“ gilt der manuelle Wert für die verbundenen Räume. ' : ''}z = höchster Punkt − Mindestschicht. Mindest- und Maximalschicht hängen vom Produkt ab. Gefälle zu Abläufen, Treppen- und Türanschlüsse sowie Bewegungsfugen gesondert beachten. Räume mit Sollgefälle unter Plan → Räume aus der Nivellierung nehmen.</p>`);
     h += sec('Laser-Sessions', p.sessions.length + '', p.sessions.map(s => { const n = Object.values(p.meas).filter(m => m.ses === s.id).length; return `<div class="rowx"><div class="l">${esc(s.name)}${s.id === p.curSession ? ' · aktiv' : ''}<small>${s.ref ? 'Referenz' : 'Offset ' + (s.verified ? (s.offset > 0 ? '+' : '') + s.offset + ' mm' : 'ungeprüft')}${s.ctrl ? ' · Kontrolle ' + esc((ptById(s.ctrl.pt) || {}).label || '') + ': ' + s.ctrl.ref + ' → ' + s.ctrl.ses : ''} · ${n} Werte</small></div>${s.id !== p.curSession ? `<button class="btn" data-ses="${s.id}">Aktiv</button>` : ''}${!s.verified ? `<button class="btn solid" data-k="verify">Prüfen</button>` : ''}</div>`; }).join('') +
       '<button class="btn wide" data-k="moveLaser">Laser versetzen (Assistent)</button><p class="muted ks">Musste die Laserhöhe geändert werden, misst du einen unveränderten Kontrollpunkt neu. Offset = alter Wert − neuer Wert. Rohwerte bleiben unverändert gespeichert.</p>');
     tabEl().innerHTML = h;
@@ -822,7 +869,10 @@ const MS = (() => {
     const p = S.p, mt = p.mat;
     const fld = (k, l, u) => `<div><label>${l}${u ? ' (' + u + ')' : ''}</label><input class="inp" data-mat="${k}" inputmode="decimal" value="${mt[k] != null ? f1(mt[k], k === 'price' || k === 'cons' ? 2 : 1).replace(/,0+$/, '') : ''}"></div>`;
     let h = an.final ? '' : `<div class="kls warn">Vorläufige Schätzung: ${an.coarse ? 'grobe Übersicht mit ca. ' + p.grid.perRoom + ' Punkten pro Raum, ' : ''}${Math.round(an.coverage * 100)} % gemessen${an.locked.length ? ', Session ungeprüft' : ''}. Keine verbindliche Bestellmenge ohne vollständige Vermessung im festen Raster.</div>`;
+    { const ly = an.all.filter(i => i.layer != null); if (ly.length) h += thickHint(an, Math.max(...ly.map(i => i.layer))); }
+    h += sec('Vorlagen', 'Richtwerte', `<div class="ktpl">${TPL.map((t, i) => `<button class="ktp${mt.product === t.n ? ' on' : ''}" data-ptpl="${i}"><b>${t.n}</b><small>${t.d} · ${f1(t.cons, 1)} kg/m²/mm</small></button>`).join('')}</div><p class="muted ks">Setzt Verbrauch, Mindest- und Maximalschicht und Sackgewicht. Dein Preis bleibt. Die Angaben auf deinem Sack haben immer Vorrang.</p>`);
     h += sec('Produkt', '', `<input class="inp" data-mat="product" placeholder="Produktname (optional)" value="${esc(mt.product || '')}"><div class="f2">${fld('cons', 'Verbrauch', 'kg/m²/mm')}${fld('bag', 'Sackgewicht', 'kg')}${fld('price', 'Preis je Sack', '€')}${fld('reserve', 'Reserve', '%')}${fld('minLayer', 'Mindestschicht', 'mm')}${fld('maxLayer', 'Max. Schicht', 'mm')}</div>`);
+    h += sec('Zielhöhe', '', zBlock(an));
     h += sec('Je Raum', '', an.rooms.map(o => `<div class="rowx"><div class="l">${esc(o.room.code)} · ${esc(o.room.name)}<small>${m2(o.area)} · ${Math.round(o.coverage * 100)} % gemessen${o.meanLayer != null ? ' · Ø ' + f1(o.meanLayer, 1) + ' mm' : ''}${o.room.finish ? ' · Aufbau ' + o.room.finish + ' mm' : ''}${o.room.level ? '' : ' · ausgenommen'}</small></div><span>${o.kg != null ? f1(o.kg, 0) + ' kg' : '–'}</span><button class="btn" data-room="${o.room.id}">Ändern</button></div>`).join(''));
     h += `<div class="kstats"><div><b>${f1(an.kg, 0)}</b><small>kg Masse</small></div><div><b>${f1(an.kgRes, 0)}</b><small>kg mit ${f1(mt.reserve, 0)} % Reserve</small></div><div><b>${an.bags}</b><small>Säcke à ${f1(mt.bag, 0)} kg</small></div><div><b>${mt.price ? f1(an.cost, 2) + ' €' : '–'}</b><small>Kosten</small></div></div>
       <p class="muted ks">Masse = Ø Schichtdicke (nur positive Werte) × Fläche × Verbrauch. Stellen mit Abtrag werden nicht gegengerechnet. Säcke = aufgerundet (kg × (1 + Reserve) ÷ Sackgewicht).</p>`;
@@ -872,7 +922,7 @@ const MS = (() => {
       '- Koordinaten x/y in mm, Ursprung oben links am Gebäude, x nach rechts, y nach unten.',
       (KM.gridMode(p) === 'room' ? `- Grobe Übersicht: ca. ${p.grid.perRoom} Punkte pro Raum, gleichmäßig verteilt (Abstand je Raum siehe Spalte raster_mm). Laserreferenz:` : `- Raster ${p.grid.g / 10} cm, Ursprung (${p.grid.ox}, ${p.grid.oy}) mm. Laserreferenz:`) + ` ${p.ref.desc || '–'} (ca. ${p.ref.heightMm} mm).`,
       '- Normalisiert: d_norm = d_roh + Offset der Laser-Session (Offset = Kontrollpunkt Referenz − Kontrollpunkt Session).',
-      `- Zielabstand z = ${an.zAuto ? 'höchster Punkt − Mindestschicht' : 'manuell festgelegt'}; Schicht je Punkt = d_norm − Bodenaufbau des Raums − z.`, '',
+      `- Zielabstand z = ${an.zAuto ? 'höchster Punkt − Mindestschicht' : 'manuell festgelegt'}${an.zMode === 'room' ? ', je Raum eigene Höhe (verbundene Räume: ' + (S.p.rooms.filter(r => r.link && r.level).map(r => r.code).join(', ') || 'keine') + ')' : ', eine gemeinsame Höhe für alle nivellierten Räume'}; Schicht je Punkt = d_norm − Bodenaufbau des Raums − z.`, '',
       '## Ergebnis', `- Abdeckung: ${Math.round(an.coverage * 100)} %${an.final ? '' : ' – **vorläufig**'}${an.locked.length ? ' – gesperrte Session: ' + an.locked.join(', ') : ''}`];
     if (an.highest) L.push(`- Höchster Bodenpunkt: ${an.highest.pt.label} (${an.highest.room.name}) d = ${an.minD} mm`, `- Tiefster Bodenpunkt: ${an.lowest.pt.label} (${an.lowest.room.name}) d = ${an.maxD} mm`, `- Höhenunterschied: ${an.diff} mm`);
     L.push(`- Zielabstand z: ${an.z != null ? Math.round(an.z) + ' mm' : '–'} · Mindestschicht ${p.mat.minLayer} mm · max. Schicht Produkt ${p.mat.maxLayer} mm`, '',
@@ -882,6 +932,7 @@ const MS = (() => {
       `- Masse ${f1(an.kg, 0)} kg, mit Reserve ${f1(an.kgRes, 0)} kg → ${an.bags} Säcke${p.mat.price ? ', ca. ' + f1(an.cost, 2) + ' €' : ''}${an.final ? '' : ' (vorläufig)'}`, '',
       '## Laser-Sessions'); p.sessions.forEach(s => L.push(`- ${s.name}: ${s.ref ? 'Referenz' : s.verified ? 'Offset ' + s.offset + ' mm' : 'ungeprüft'}`));
     L.push('', '## Räume (Polygone in mm)'); p.rooms.forEach(r => L.push(`- ${r.code}: ` + r.zones.map(z => z.n + ' ' + JSON.stringify(z.poly)).join(' · ') + ((r.excl || []).length ? ' · Ausschlüsse ' + JSON.stringify(r.excl.map(e => e.poly)) : '')));
+    { const ol = outliers(an); L.push('', '## Auffällige Werte (Abweichung ≥ 15 mm vom Median der Nachbarn im selben Raum)'); if (!ol.length) L.push('- keine'); ol.slice(0, 20).forEach(o => L.push(`- ${o.i.pt.label} (${o.i.room.name}): ${o.i.d} mm, Nachbarn ≈ ${Math.round(o.med)} mm, Abweichung ${o.dev > 0 ? '+' : ''}${Math.round(o.dev)} mm`)); }
     L.push('', '## Hinweise für die Auswertung', '- Ungemessene Punkte nicht als 0 behandeln. Interpolation nur innerhalb eines Raums, nicht durch Wände.',
       '- Heatmap bitte über x_mm/y_mm zeichnen; Spalte normalisiert_mm ist der vergleichbare Wert.', '', '## Messwerte (CSV, Trenner ;)', '```csv', KM.toCSV(p, an), '```');
     return L.join('\n');
@@ -895,7 +946,7 @@ const MS = (() => {
   const PCSS = `.kz{fill:none;stroke:none}.kzo{fill:none;stroke:#111;stroke-width:34}.kex{fill:url(#hatch);stroke:#888;stroke-width:16}.kwall{stroke:#c0392b;stroke-width:80}
     .kn{fill:#111;font:700 230px ${PFONT};text-anchor:middle;paint-order:stroke;stroke:#fff;stroke-width:50}
     .mk circle{fill:none;stroke:#000;stroke-width:46}.mk text{fill:#000;font:700 180px ${PFONT};text-anchor:middle;paint-order:stroke;stroke:#fff;stroke-width:46}
-    .hc{stroke:#fff;stroke-width:10}.hc[fill="#262626"]{fill:#e9e9e9}`;
+    .hc{stroke:#fff;stroke-width:10}.hc[fill="#262626"]{fill:#e9e9e9}.hc[fill="#3b3b3b"]{fill:#cfe8d3}`;
   const pt = (x, y, s, size, o) => { o = o || {}; return `<text x="${x}" y="${y}" font-family="${PFONT}" font-size="${size}" fill="${o.c || '#111'}"${o.b ? ' font-weight="700"' : o.l ? ' font-weight="300"' : ''}${o.a ? ' text-anchor="' + o.a + '"' : ''}>${esc(s)}</text>`; };
   function heatBlock(mode, x, y, w, an) {
     const p = S.p, keep = [S.hm, S.est]; S.hm = mode; S.est = false;
@@ -903,26 +954,41 @@ const MS = (() => {
     const inner = mapSVG({heat: true, an, hv, noImg: true, vb: fb}).replace(/^<svg[^>]*>/, '').replace(/<\/svg>$/, '');
     S.hm = keep[0]; S.est = keep[1];
     const fs = Math.max(19, Math.round(w / 62)), h = Math.round(w * fb[3] / fb[2]), lw = Math.min(w * 0.55, 700), ly = y + fs * 1.5 + h + 16;
-    let s = pt(x, y + fs, mode === 'height' ? 'Bodenhöhe (mm über dem tiefsten Punkt)' : 'Schichtdicke Ausgleichsmasse (mm)', fs * 1.15, {b: 1});
+    let s = pt(x, y + fs, mode === 'height' ? 'Bodenhöhe (mm über dem tiefsten Punkt)' : mode === 'grind' ? 'Abtrag bei ' + (S.ab || 3) + ' mm (mm abzutragen)' : 'Schichtdicke Ausgleichsmasse (mm)', fs * 1.15, {b: 1});
     s += `<svg x="${x}" y="${y + fs * 1.5}" width="${w}" height="${h}" viewBox="${fb.join(' ')}">${inner}</svg>`;
-    s += `<defs><linearGradient id="pg${mode}">${VIR.map((c, i) => `<stop offset="${i / (VIR.length - 1)}" stop-color="${c}"/>`).join('')}</linearGradient></defs><rect x="${x}" y="${ly}" width="${lw}" height="${fs * 0.9}" fill="url(#pg${mode})"/>`;
+    s += `<defs><linearGradient id="pg${mode}">${(mode === 'grind' ? ['#e8b04b', '#eb4237'] : VIR).map((c, i, A) => `<stop offset="${i / (A.length - 1)}" stop-color="${c}"/>`).join('')}</linearGradient></defs><rect x="${x}" y="${ly}" width="${lw}" height="${fs * 0.9}" fill="url(#pg${mode})"/>`;
     for (let i = 0; i <= 5; i++) s += pt(x + lw * i / 5, ly + fs * 2.1, String(Math.round(lo + (hi - lo) * i / 5)), fs * 0.85, {a: 'middle', c: '#333'});
     let kx = x + lw + 30; const key = (col, t, st) => { const r = `<rect x="${kx}" y="${ly}" width="${fs}" height="${fs * 0.9}" fill="${col}"${st ? ' stroke="' + st + '" stroke-width="4"' : ''}/>` + pt(kx + fs * 1.3, ly + fs * 0.8, t, fs * 0.85, {c: '#333'}); kx += fs * 1.5 + t.length * fs * 0.5; return r; };
     s += key('#e9e9e9', 'nicht gemessen');
     if (mode === 'layer') { s += key('#e5674f', 'Abtrag nötig'); s += key('#fff', 'über Max.', '#e8b04b'); }
+    if (mode === 'grind') s += key('#cfe8d3', 'bleibt');
     return {s, h: ly + fs * 2.4 - y};
   }
   /* Abtrag-Rechner: a mm an den höchsten Stellen abschleifen → Ziel z + a, dünnere Schicht, weniger Masse */
   function grindPlan(an, a) {
     const p = S.p, ly = an.all.filter(i => i.layer != null && !i.room.exclude);
     if (!ly.length) return null;
-    const pts = ly.filter(i => i.layer < a).map(i => ({i, depth: a - i.layer})).sort((x, y) => y.depth - x.depth);
+    /* Ziel wird um a mm abgesenkt → überall a mm dünner; wo dann weniger als die Mindestschicht bliebe, wird abgetragen */
+    const ml = p.mat.minLayer, pts = ly.filter(i => i.layer - a < ml).map(i => ({i, depth: ml + a - i.layer})).sort((x, y) => y.depth - x.depth);
     const maxNow = Math.max(...ly.map(i => i.layer));
     let kg = 0; an.rooms.forEach(o => { if (!o.room.level || o.room.exclude || o.kg == null) return;
       const its = ly.filter(i => i.room === o.room); if (!its.length) return;
-      kg += its.reduce((t, i) => t + Math.max(0, i.layer - a), 0) / its.length * o.area * p.mat.cons; });
+      kg += its.reduce((t, i) => t + Math.max(ml, i.layer - a), 0) / its.length * o.area * p.mat.cons; });
     const areaPerPt = pts.reduce((t, o) => { const g = KM.cellOf(p, o.i.pt) / 1000; return t + g * g; }, 0);
     return {pts, maxNow, maxNew: maxNow - a, kgNow: an.kg, kgNew: kg, area: areaPerPt, rooms: [...new Set(pts.map(o => o.i.room.code))]};
+  }
+  /* Auffällige Werte: weichen deutlich vom Median ihrer Nachbarn im selben Raum ab */
+  function outliers(an, lim) {
+    const p = S.p, ms = an.all.filter(i => i.d != null && !i.room.exclude); lim = lim || 15;
+    const out = [];
+    ms.forEach(i => {
+      const g = KM.cellOf(p, i.pt) * 1.7;
+      const nb = ms.filter(j => j !== i && j.room === i.room && Math.hypot(j.pt.x - i.pt.x, j.pt.y - i.pt.y) <= g).map(j => j.d).sort((a, b) => a - b);
+      if (nb.length < 2) return;
+      const med = nb.length % 2 ? nb[(nb.length - 1) / 2] : (nb[nb.length / 2 - 1] + nb[nb.length / 2]) / 2;
+      const dev = i.d - med; if (Math.abs(dev) >= lim) out.push({i, med, dev});
+    });
+    return out.sort((a, b) => Math.abs(b.dev) - Math.abs(a.dev));
   }
   function needInfo(an) {
     const p = S.p, ly = an.all.filter(i => i.layer != null); if (!ly.length) return null;
@@ -940,7 +1006,7 @@ const MS = (() => {
       pt(x + 28, y + h - 22, (n.ok ? '✓ passt – Maximalschicht ' : '✕ zu dick – Maximalschicht ') + f1(p.mat.maxLayer, 0) + ' mm' + (n.cut ? ' · ' + n.cut + ' Punkte abtragen' : ''), 23, {c: col, b: 1});
   }
   function statsRow(x, y, w, an, cols) {
-    const items = [[an.diff != null ? an.diff + ' mm' : '–', 'Höhenunterschied'], [an.z != null ? Math.round(an.z) + ' mm' : '–', 'Zielabstand zur Laserlinie'],
+    const items = [[an.diff != null ? an.diff + ' mm' : '–', 'Höhenunterschied'], [an.zMode === 'room' ? 'je Raum' : an.z != null ? Math.round(an.z) + ' mm' : '–', 'Zielabstand zur Laserlinie'],
       [Math.round(an.coverage * 100) + ' %', 'gemessen' + (an.coarse ? ' (grobe Übersicht)' : '')], [an.highest ? an.highest.pt.label + ' / ' + an.lowest.pt.label : '–', 'höchster / tiefster Punkt']];
     cols = cols || 4; const cw = w / cols; let s = '';
     items.forEach((it, i) => { const cx = x + (i % cols) * cw, cy = y + Math.floor(i / cols) * 100; s += pt(cx, cy + 44, it[0], 40, {l: 1}) + pt(cx, cy + 78, it[1], 21, {c: '#555'}); });
@@ -1007,6 +1073,28 @@ const MS = (() => {
     s += pt(M, H - 40, 'LaserWerk ' + VER + ' · Ausgleichsmasse: Herstellerangaben zu Mindest-/Maximalschicht, Gefälle, Rand- und Bewegungsfugen beachten.', 19, {c: '#777'});
     return s + '</svg>';
   }
+  /* Seite 2: Höchste Punkte & Abtrag */
+  function printSVG2(fmt) {
+    const p = S.p, an = KM.analyze(p), [W, H] = A4[fmt], M = fmt === 'port' ? 90 : 80, a = S.ab || 3, g = grindPlan(an, a);
+    let s = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><style>${PCSS}</style><rect width="${W}" height="${H}" fill="#fff"/>`;
+    s += pt(M, M + 38, 'Höchste Punkte & Abtrag – ' + p.name, 48, {b: 1}) + pt(M, M + 80, 'Was bringt es, die höchsten Stellen um ' + a + ' mm abzuschleifen oder abzufräsen?', 22, {c: '#555'});
+    const top = M + 112, port = fmt === 'port', mw = port ? W - 2 * M : 1300;
+    const hb = heatBlock('grind', M, top, mw * 0.96, an); s += hb.s;
+    let x = port ? M : M + mw + 60, y = port ? top + hb.h + 30 : top, w = port ? W - 2 * M : W - M - x;
+    if (g) {
+      const it = [[g.pts.length + ' Punkte', 'abzutragen' + (g.rooms.length ? ' (' + g.rooms.join(', ') + ')' : '')], ['≈ ' + f1(g.area, 1) + ' m²', 'Fläche'],
+        [f1(g.maxNow, 0) + ' → ' + f1(g.maxNew, 0) + ' mm', 'nötige Schicht'], ['−' + f1(Math.max(0, g.kgNow - g.kgNew), 0) + ' kg', 'Masse' + (p.mat.price && p.mat.bag ? ' · ≈ −' + f1(Math.floor((g.kgNow - g.kgNew) * (1 + p.mat.reserve / 100) / p.mat.bag) * p.mat.price, 0) + ' €' : '')]];
+      const cols = 2, cw = w / cols;
+      it.forEach((v, i) => { const cx = x + (i % cols) * cw, cy = y + Math.floor(i / cols) * 100; s += pt(cx, cy + 44, v[0], 38, {b: 1, c: i === 2 ? (g.maxNew <= p.mat.maxLayer ? '#2e8b3e' : '#c0392b') : '#111'}) + pt(cx, cy + 76, v[1], 21, {c: '#555'}); });
+      y += 230;
+    }
+    s += pt(x, y, 'Die höchsten Punkte', 30, {b: 1}); y += 14;
+    const hi = an.all.filter(i => i.d != null && !i.room.exclude).sort((q, r) => q.d - r.d).slice(0, port ? 14 : 18);
+    hi.forEach((i, k) => { y += 40; if (k % 2) s += `<rect x="${x}" y="${y - 28}" width="${w}" height="40" fill="#f4f4f4"/>`;
+      s += pt(x + 8, y, (k + 1) + '. ' + i.pt.label + ' · ' + i.room.name, 22) + pt(x + w * 0.72, y, i.d - an.minD === 0 ? 'höchster' : '+' + (i.d - an.minD) + ' mm', 22, {a: 'end', c: '#555'}) + pt(x + w - 8, y, i.d + ' mm', 22, {a: 'end', b: 1}); });
+    s += pt(M, H - 40, 'LaserWerk ' + VER + ' · Messwert = Abstand Boden → Laserlinie (kleiner = höher). Abtrag nur nach Prüfung von Leitungen und Abdichtung im Boden.', 19, {c: '#777'});
+    return s + '</svg>';
+  }
   function svgToJpeg(svg, scale) {
     return new Promise((res, rej) => {
       const img = new Image();
@@ -1043,14 +1131,17 @@ const MS = (() => {
     return btoa(b);
   }
   async function makePdf(fmt) {
-    const j = await svgToJpeg(printSVG(fmt), 1);
-    const pt2 = fmt === 'port' ? [595.28, 841.89] : [841.89, 595.28];
-    return {name: 'laserwerk-' + slug() + '-' + stamp() + '-' + (fmt === 'port' ? 'hochformat' : 'querformat') + '.pdf', mime: 'application/pdf', data: jpegPdf([{url: j.url, w: j.w, h: j.h, ptW: pt2[0], ptH: pt2[1]}]), b64: true};
+    const pt2 = fmt === 'port' ? [595.28, 841.89] : [841.89, 595.28], pages = [];
+    const svgs = [printSVG(fmt)]; if (S.pdfAb !== false && grindPlan(KM.analyze(S.p), S.ab || 3)) svgs.push(printSVG2(fmt));
+    for (const sv of svgs) { const j = await svgToJpeg(sv, 1); pages.push({url: j.url, w: j.w, h: j.h, ptW: pt2[0], ptH: pt2[1]}); }
+    return {name: 'laserwerk-' + slug() + '-' + stamp() + '-' + (fmt === 'port' ? 'hochformat' : 'querformat') + '.pdf', mime: 'application/pdf', data: jpegPdf(pages), b64: true};
   }
   async function pdfPreview() {
     const el = $('#pdfPrev'); if (!el) return;
     const fmt = S.pdfFmt || 'land';
-    try { const j = await svgToJpeg(printSVG(fmt), 0.42); if ($('#pdfPrev')) $('#pdfPrev').innerHTML = `<img src="${j.url}" alt="Vorschau" class="${fmt}">`; }
+    try { const j = await svgToJpeg(printSVG(fmt), 0.42); let im = `<img src="${j.url}" alt="Vorschau Seite 1" class="${fmt}">`;
+      if (S.pdfAb !== false && grindPlan(KM.analyze(S.p), S.ab || 3)) { const j2 = await svgToJpeg(printSVG2(fmt), 0.42); im += `<img src="${j2.url}" alt="Vorschau Seite 2" class="${fmt}">`; }
+      if ($('#pdfPrev')) $('#pdfPrev').innerHTML = im; }
     catch (e) { el.textContent = 'Vorschau nicht möglich'; }
   }
   async function pdfOut(how) {
@@ -1065,8 +1156,8 @@ const MS = (() => {
 
   function rExp(an) {
     const fmt = S.pdfFmt || 'land';
-    let h = sec('PDF zum Ausdrucken', 'A4', `<p class="muted ks">Eine Seite mit Heatmap Schichtdicke und Bodenhöhe, nötiger Schichtdicke (grün/rot), Kennzahlen, Raumtabelle sowie Material und Kosten. Heller Druck-Look, spart Tinte.</p>
-      <div class="chips"><button class="chip ${fmt === 'land' ? 'on' : ''}" data-pdf="land">Querformat · empfohlen</button><button class="chip ${fmt === 'port' ? 'on' : ''}" data-pdf="port">Hochformat</button></div>
+    let h = sec('PDF zum Ausdrucken', 'A4', `<p class="muted ks">Seite 1: Heatmap Schichtdicke und Bodenhöhe, nötige Schichtdicke (grün/rot), Kennzahlen, Raumtabelle, Material und Kosten. Seite 2 (optional): höchste Punkte und Abtrag – die Abtragtiefe stellst du unter Auswerten ein. Heller Druck-Look, spart Tinte.</p>
+      <div class="chips"><button class="chip ${fmt === 'land' ? 'on' : ''}" data-pdf="land">Querformat · empfohlen</button><button class="chip ${fmt === 'port' ? 'on' : ''}" data-pdf="port">Hochformat</button><button class="chip ${S.pdfAb !== false ? 'on' : ''}" data-k="pdfAb">+ Seite Abtrag (${S.ab || 3} mm)</button></div>
       <div class="pdfprev" id="pdfPrev"><span class="muted ks">Vorschau wird erstellt …</span></div>
       <div class="big-row"><button class="btn solid" data-k="pdfSave">PDF speichern</button><button class="btn" data-k="pdfShare">Teilen / Drucken</button></div>`);
     h += sec('An ChatGPT oder Claude übergeben', '', `<p class="muted ks">Teilt den Bericht (Methode, Ergebnis, Räume, alle Messwerte), beide Heatmaps als Bild und die CSV in einem Rutsch – z. B. direkt in den Chat.</p><button class="btn solid wide big" data-k="ai">Alles teilen</button><button class="btn wide" data-k="repText">Nur Bericht als Text teilen</button>`);
@@ -1151,7 +1242,7 @@ const MS = (() => {
   /* ================= Ereignisse ================= */
   function onClick(e) {
     const t = e.target, p = S.p;
-    const tb = t.closest('[data-tab]'); if (tb) { S.tab = tb.dataset.tab; S.mode = S.tab === 'plan' ? S.mode : 'view'; return render(); }
+    const tb = t.closest('[data-tab]'); if (tb) { S.back = null; S.tab = tb.dataset.tab; S.mode = S.tab === 'plan' ? S.mode : 'view'; return render(); }
     const md = t.closest('[data-mode]'); if (md) { S.mode = md.dataset.mode; S.excA = null; S.moveId = null; return render(); }
     const gr = t.closest('[data-grid]'); if (gr) { p.grid.g = +gr.dataset.grid; p.confirm.grid = false; persist(); return render(); }
     const gm = t.closest('[data-gmode]'); if (gm) { p.grid.mode = gm.dataset.gmode; if (!p.grid.perRoom) p.grid.perRoom = 20; p.confirm.grid = false; persist(); return render(); }
@@ -1164,6 +1255,10 @@ const MS = (() => {
     const fs = t.closest('[data-fst]'); if (fs) { S.fst = fs.dataset.fst; return render(); }
     const fr = t.closest('[data-froom]'); if (fr) { S.froom = fr.dataset.froom; return render(); }
     const kw = t.closest('.kw[data-pt]'); if (kw) return pointSheet(kw.dataset.pt);
+    const go = t.closest('[data-gopt]'); if (go) { S.back = {tab: S.tab, y: $('#v-mess').scrollTop}; goMeasure(go.dataset.gopt, true); return; }
+    const zm = t.closest('[data-zm]'); if (zm) { p.mat.zMode = zm.dataset.zm; persist(); const y = $('#v-mess').scrollTop; render(); $('#v-mess').scrollTop = y; return; }
+    const zl = t.closest('[data-zlink]'); if (zl) { const r = roomById(zl.dataset.zlink); r.link = !r.link; persist(); const y = $('#v-mess').scrollTop; render(); $('#v-mess').scrollTop = y; return; }
+    const tp = t.closest('[data-ptpl]'); if (tp) { const x = TPL[+tp.dataset.ptpl]; Object.assign(p.mat, {product: x.n, cons: x.cons, minLayer: x.minLayer, maxLayer: x.maxLayer, bag: x.bag}); persist(); toast(x.n + ' übernommen'); const y = $('#v-mess').scrollTop; render(); $('#v-mess').scrollTop = y; return; }
     const hm = t.closest('[data-hm]'); if (hm) { S.hm = hm.dataset.hm; render(); if (hm.classList.contains('btn')) { const el = $('#kHeat'); if (el) el.scrollIntoView({block: 'center'}); } return; }
     const ab = t.closest('[data-ab]'); if (ab) { S.ab = +ab.dataset.ab; const y = $('#v-mess').scrollTop; render(); $('#v-mess').scrollTop = y; return; }
     const se = t.closest('[data-ses]'); if (se) { p.curSession = se.dataset.ses; persist(); return render(); }
@@ -1256,6 +1351,8 @@ const MS = (() => {
         return render();
       }
       case 'openPt': return pointSheet(k.dataset.id);
+      case 'backAusw': { const b = S.back; S.back = null; S.tab = b ? b.tab : 'ausw'; render(); if (b) $('#v-mess').scrollTop = b.y; return; }
+      case 'pdfAb': S.pdfAb = S.pdfAb === false; return render();
       case 'ai': return shareAll();
       case 'pdfSave': return pdfOut('save');
       case 'pdfShare': return pdfOut('share');

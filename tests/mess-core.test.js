@@ -171,4 +171,22 @@ t('Ausgeschlossener Raum zählt nicht für Höhenunterschied, Ziel und Abdeckung
   assert.strictEqual(an.diff, 10); assert.strictEqual(an.z, 1000 - p.mat.minLayer); assert.strictEqual(p.meas[b[0].id].raw, 900);
   KM.setStatus(p, a[1].id, 'excl'); assert.strictEqual(KM.analyze(p).diff, 0);
 });
+t('Ziel je Raum: eigene Höhe, verbundene Räume teilen sich eine', () => {
+  const p = KM.newProject('Z'); p.grid.mode = 'room'; p.grid.perRoom = 10; KM.generateGrid(p);
+  const R = c => p.rooms.find(r => r.code === c), P = c => p.points.filter(x => x.room === R(c).id);
+  KM.setMeasurement(p, P('WA')[0].id, 1000); KM.setMeasurement(p, P('WA')[1].id, 1020);
+  KM.setMeasurement(p, P('K1')[0].id, 1040); KM.setMeasurement(p, P('K1')[1].id, 1050);
+  KM.setMeasurement(p, P('KU')[0].id, 1060); KM.setMeasurement(p, P('KU')[1].id, 1070);
+  const ml = p.mat.minLayer;
+  let an = KM.analyze(p); assert.strictEqual(an.z, 1000 - ml);
+  const kgCommon = an.kg;
+  p.mat.zMode = 'room'; an = KM.analyze(p);
+  const o = c => an.rooms.find(x => x.room.code === c);
+  assert.strictEqual(o('K1').z, 1040 - ml); assert.strictEqual(o('K1').maxLayer, 10 + ml);
+  assert.strictEqual(o('KU').z, 1060 - ml); assert(an.kg < kgCommon, 'weniger Material');
+  R('K1').link = true; R('KU').link = true; an = KM.analyze(p);
+  assert.strictEqual(an.z, 1040 - ml);
+  assert.strictEqual(an.rooms.find(x => x.room.code === 'KU').z, 1040 - ml);
+  assert.strictEqual(an.rooms.find(x => x.room.code === 'WA').z, 1000 - ml);
+});
 console.log(n + ' Tests bestanden');

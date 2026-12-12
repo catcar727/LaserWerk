@@ -315,15 +315,29 @@
       res.minD = Math.min(...allD.map(i => i.d)); res.maxD = Math.max(...allD.map(i => i.d)); res.diff = res.maxD - res.minD;
       res.highest = allD.find(i => i.d === res.minD); res.lowest = allD.find(i => i.d === res.maxD);
     }
-    /* Zielabstand: z = min(d_norm − Aufbau) − Mindestschicht, oder manuell */
+    /* Zielabstand: z = min(d_norm − Aufbau) − Mindestschicht, oder manuell.
+       zMode 'room': jeder Raum bekommt seine eigene Höhe; Räume mit link (schwellenlos verbunden) teilen sich eine gemeinsame. */
+    const manual = p.mat.manualZ != null && p.mat.manualZ !== '';
+    res.zMode = p.mat.zMode === 'room' ? 'room' : 'common';
+    res.zRooms = {};
+    const zOf = items => items.length ? Math.min(...items.map(i => i.adj)) - p.mat.minLayer : null;
     if (vals.length) {
-      const minAdj = Math.min(...vals.map(i => i.adj));
-      res.z = p.mat.manualZ != null && p.mat.manualZ !== '' ? +p.mat.manualZ : minAdj - p.mat.minLayer;
-      res.zAuto = p.mat.manualZ == null || p.mat.manualZ === '';
+      if (res.zMode === 'common') {
+        res.z = manual ? +p.mat.manualZ : zOf(vals);
+        p.rooms.forEach(r => { if (r.level) res.zRooms[r.id] = res.z; });
+      } else {
+        const linked = vals.filter(i => i.room.link);
+        res.z = linked.length ? (manual ? +p.mat.manualZ : zOf(linked)) : null;
+        p.rooms.forEach(r => { if (!r.level) return;
+          if (r.link) { if (res.z != null) res.zRooms[r.id] = res.z; }
+          else { const z = zOf(vals.filter(i => i.room === r)); if (z != null) res.zRooms[r.id] = z; } });
+      }
+      res.zAuto = !manual;
     }
     res.all.forEach(i => {
-      if (i.d != null && res.z != null && i.room.level) {
-        i.layer = i.adj - res.z;
+      const z = res.zRooms[i.room.id];
+      if (i.d != null && z != null && i.room.level) {
+        i.z = z; i.layer = i.adj - z;
         i.cut = i.layer < 0; i.tooThin = i.layer >= 0 && i.layer < p.mat.minLayer; i.tooThick = i.layer > p.mat.maxLayer;
       }
     });
@@ -333,7 +347,8 @@
       const area = r.area != null && r.area !== '' ? +r.area : zoneArea(r);
       const o = {room: r, n: its.length, measured: meas.length, coverage: its.length ? meas.length / its.length : 0, area};
       if (meas.length) { o.minD = Math.min(...meas.map(i => i.d)); o.maxD = Math.max(...meas.map(i => i.d)); }
-      if (r.level && meas.length && res.z != null) {
+      o.z = res.zRooms[r.id] != null ? res.zRooms[r.id] : null;
+      if (r.level && meas.length && o.z != null) {
         const pos = meas.map(i => Math.max(0, i.layer));
         o.meanLayer = pos.reduce((a, b) => a + b, 0) / pos.length;
         o.maxLayer = Math.max(...meas.map(i => i.layer));

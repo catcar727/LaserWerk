@@ -1,4 +1,4 @@
-{"app":"LaserWerk","package":"de.hitzler.laserwerk","version":"2.8","versionCode":23,
- "url":"https://raw.githubusercontent.com/catcar727/LaserWerk/main/apk/laserwerk-2.8-release.apk",
- "size":353665,"sha256":"efe01d147003ca900f09a01a7fa0ccfae3be1d428220112d067580517b545d80","date":"2026-12-12",
- "notes":"Höchste Punkte & Abtrag-Rechner: Liste der höchsten Stellen, Abtrag 2–15 mm wählen, sofort sehen welche Stellen, neue Schichtdicke, gesparte Masse und Kosten. Karte „Abtrag“. Dazu PDF zum Ausdrucken (2.7)."}
+{"app":"LaserWerk","package":"de.hitzler.laserwerk","version":"2.9","versionCode":24,
+ "url":"https://raw.githubusercontent.com/catcar727/LaserWerk/main/apk/laserwerk-2.9-release.apk",
+ "size":361857,"sha256":"9cb4af56bf6a45b2db5e470554751703c679ecb21512846eab8ab2f5f4fcf73f","date":"2026-12-12",
+ "notes":"Ziel je Raum oder gemeinsame Höhe mit direktem Vergleich, Ausreißer antippen und auf der Karte prüfen, Material unten in der Leiste mit Produkt-Vorlagen und Hinweis bei zu dicker Schicht, PDF-Seite Abtrag, Musiktitel unter ♪. Feedback jetzt in den Einstellungen."}

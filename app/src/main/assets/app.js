@@ -4,7 +4,7 @@
 const N = window.N || null;
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const esc = t => String(t == null ? '' : t).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
-const VER = N ? N.version() : '2.8';
+const VER = N ? N.version() : '2.9';
 const APP = 'LaserWerk', UPD_REPO = 'catcar727/laserwerk';
 const UPD_URL = 'https://raw.githubusercontent.com/' + UPD_REPO + '/main/latest.json';
 const LS = {
@@ -720,15 +720,22 @@ $('#toolBody').addEventListener('click', e => {
 let view = 'laser';
 function show(v) {
   if (v === 'fb') return openFeedback();
+  if (v === 'mat') { MS.state.tab = 'mat'; MS.state.tabInit = true; v = 'mess'; navSel = 'mat'; }
+  else if (v === 'mess' && navSel === 'mat' && view === 'mess') { MS.state.tab = 'mess'; navSel = null; }
+  else navSel = null;
   view = v;
   $$('.view').forEach(x => x.classList.toggle('active', x.id === 'v-' + v));
-  $$('#nav button').forEach(b => b.classList.toggle('on', b.dataset.v === (v === 'learn' ? 'set' : v)));
+  $$('#nav button').forEach(b => b.classList.toggle('on', b.dataset.v === (navSel || (v === 'learn' ? 'set' : v))));
   if (v === 'laser') { renderLaser(); renderHero(); }
   if (v === 'tools') renderTools();
   if (v === 'learn') renderLearn();
   if (v === 'set') renderSettings();
   if (v === 'mess') MS.render(); else if (N) N.keepScreen(cfg.keepScreen && conn === 'on');
 }
+let navSel = null;
+document.addEventListener('click', e => { const g = e.target.closest('[data-goto]'); if (g) show(g.dataset.goto); });
+/* Material-Punkt in der Leiste: aktiv, solange der Material-Reiter offen ist */
+function syncNav() { if (view !== 'mess') return; const m = MS.state.tab === 'mat'; navSel = m ? 'mat' : null; $$('#nav button').forEach(b => b.classList.toggle('on', b.dataset.v === (m ? 'mat' : 'mess'))); }
 function renderAll() { renderHero(); if (view === 'laser') renderLaser(); if (view === 'learn') renderLearn(); if (view === 'set') renderSettings(); }
 $('#nav').addEventListener('click', e => { const b = e.target.closest('[data-v]'); if (b) show(b.dataset.v); });
 
@@ -739,6 +746,8 @@ const ok = '<span class="tagok" style="font-size:13px">✓</span>';
 function renderSettings() {
   const bt = N ? N.btAllowed() : true, ov = N ? N.canOverlay() : false, nt = N ? N.notifAllowed() : true;
   let h = '';
+  h += '<div class="sec-t">Feedback</div>';
+  h += row('Feedback', 'Lob, Fehler oder Wünsche teilen', '<button class="btn" data-act="fb">Senden</button>');
   h += '<div class="sec-t">Laser</div>';
   h += row('Modell', 'Bestimmt die Linien auf der Startseite', `<span class="muted" style="font-size:13px">${cfg.model}</span>`);
   h += `<div class="chips" style="margin:2px 0 10px" id="setModel">${Object.keys(MODELS).map(m => `<button class="chip ${cfg.model === m ? 'on' : ''}" data-m="${m}">${m}</button>`).join('')}</div>`;
@@ -754,6 +763,7 @@ function renderSettings() {
   h += row('Bluetooth in der Nähe', bt ? 'Erteilt' : 'Nötig, um den Laser zu finden', bt ? ok : '<button class="btn" data-act="bt">Erlauben</button>');
   h += row('Mitteilungen', nt ? 'Erteilt' : 'Für den Hinweis nach Updates', nt ? ok : '<button class="btn" data-act="notif">Erlauben</button>');
   h += row('Über anderen Apps einblenden', ov ? 'Erteilt' : 'Optional: Neustart nach Updates', ov ? ok : '<button class="btn" data-act="relaunch">Einrichten</button>');
+  { const ma = N && N.musicAccess ? N.musicAccess() : false; h += row('Musiktitel (Benachrichtigungszugriff)', ma ? 'Erteilt – Titel und Interpret unter ♪' : 'Optional: zeigt unter ♪, was gerade läuft', ma ? ok : '<button class="btn" data-act="musInfoOn">Erlauben</button>'); }
   h += '<div class="sec-t">Daten</div>';
   h += row('Zuordnungen teilen', 'Als Text sichern oder an Claude schicken', '<button class="btn" data-act="exp">Teilen</button>');
   h += row('Zuordnungen einfügen', 'Aus einem geteilten Text übernehmen', '<button class="btn" data-act="imp">Einfügen</button>');
@@ -764,7 +774,6 @@ function renderSettings() {
   h += '<div class="sec-t">Info &amp; Hilfe</div>';
   h += row('Neuigkeiten', 'Was sich in den letzten Versionen getan hat', '<button class="btn" data-act="news">Ansehen</button>');
   h += row('Einführung', 'Was LaserWerk alles kann', '<button class="btn" data-act="intro">Ansehen</button>');
-  h += row('Feedback', 'Lob, Fehler oder Wünsche teilen', '<button class="btn" data-act="fb">Senden</button>');
   h += row('Datenschutz', 'Kein Konto, kein Tracking, keine Datenweitergabe', '<button class="btn" data-act="priv">Lesen</button>');
   h += `<div class="foot">${APP} ${VER}<br>${N ? esc(N.deviceInfo()) : ''}</div>`;
   $('#settings').innerHTML = h;
@@ -791,6 +800,7 @@ $('#settings').addEventListener('click', e => {
     case 'news': return openNews(NEWS.slice(0, 6), 'Neuigkeiten');
     case 'intro': return openNews(INTRO, 'Einführung');
     case 'fb': return openFeedback();
+    case 'musInfoOn': cfg.musHide = false; saveCfg(); return N && !N.musicAccess() ? musAccessSheet() : toast('Titelanzeige ist an');
     case 'priv': return openSheet('Datenschutz', PRIVACY);
   }
 });
@@ -843,9 +853,13 @@ const INTRO = [
   {art: 'grid', t: 'Boden vermessen', p: 'Unter „Messen“: Grundriss mit Raster, Punkt für Punkt den Abstand zur Laserlinie eintragen, Heatmap, Schichtdicke, Material und Export für ChatGPT oder Claude.'},
   {art: 'level', t: 'Werkzeuge', p: 'Wasserwaage mit Nullpunkt, Gefälle-Rechner, Abstands-Raster für Bilder und Regale und Notizen pro Raum.'},
   {art: 'lino', t: 'Das ist Lino', p: 'Lino strahlt, wenn Linien an sind, wartet beim Suchen und döst, wenn nichts verbunden ist. Tipp ihn an für einen Hinweis.'},
-  {art: 'feedback', t: 'Feedback & Updates', p: 'Unten in der Leiste: Feedback mit Vorauswahl und Einstellungen. Neue Versionen findet LaserWerk bei jedem Öffnen selbst.'}
+  {art: 'feedback', t: 'Feedback & Updates', p: 'Feedback mit Vorauswahl findest du in den Einstellungen. Neue Versionen findet LaserWerk bei jedem Öffnen selbst.'}
 ];
 const NEWS = [
+  {v: '2.9', art: 'grid', t: 'Ziel je Raum', p: 'Auswerten oder Material → Zielhöhe: „Gemeinsame Höhe“ oder „Ziel je Raum“. Je Raum wird jeder Raum für sich eben – Räume, die ohne Schwelle ineinander übergehen müssen, verbindest du. Beide Varianten stehen mit Schichtdicke, Kilo und Säcken direkt nebeneinander.'},
+  {v: '2.9', art: 'tilt', t: 'Ausreißer finden', p: 'Die Plausibilität zeigt Punkte, die stark von ihren Nachbarn abweichen, und rechnet vor, wie dick die Schicht ohne sie wäre. Ein Tipp auf „Karte ›“ bringt dich direkt zum Punkt – nachmessen, korrigieren oder ausschließen, dann mit einem Tipp zurück.'},
+  {v: '2.9', art: 'scene', t: 'Material unten in der Leiste', p: 'Material hat jetzt einen festen Platz unten – mit Produkt-Vorlagen (dünn, Standard, dick, Fließestrich) und einem Hinweis, was zu tun ist, wenn die Schicht dicker wird als dein Produkt erlaubt. Feedback findest du ganz oben in den Einstellungen.'},
+  {v: '2.9', art: 'feedback', t: 'PDF mit Abtrag & Musiktitel', p: 'Das PDF bekommt eine zweite Seite mit den höchsten Punkten und dem Abtrag-Rechner. Und unter ♪ steht jetzt, was gerade läuft – einmal den Benachrichtigungszugriff erlauben.'},
   {v: '2.8', art: 'tilt', t: 'Höchste Punkte & Abtrag', p: 'Auswerten → Heatmap: Liste der höchsten Punkte und ein Abtrag-Rechner. Wähle 2–15 mm und sieh sofort, welche Stellen abzutragen wären, wie dünn die Schicht dann wird und wie viel Masse und Geld du sparst. Karte „Abtrag“ zeigt die Stellen in Orange/Rot.'},
   {v: '2.7', art: 'feedback', t: 'PDF zum Ausdrucken', p: 'Unter Auswerten → Export (oder „PDF ›“ bei der Heatmap): eine A4-Seite mit beiden Heatmaps, nötiger Schichtdicke in Grün/Rot, Kennzahlen, Raumtabelle, Material und Kosten. Quer- oder Hochformat, mit Vorschau.'},
   {v: '2.6', art: 'tilt', t: 'Nötige Schichtdicke auf einen Blick', p: 'Unter Auswerten → Heatmap steht jetzt ganz oben, wie dick du an der tiefsten Stelle ausgleichen musst – grün, wenn es zur Maximalschicht deines Produkts passt, rot, wenn nicht.'},
@@ -1078,7 +1092,30 @@ function music(cmd) {
   if (cmd === 'toggle' || !cmd) setTimeout(musState, 500);
   return v;
 }
-function musState() { $('#musBtn').classList.toggle('live', !!(N && N.musicActive())); }
+function musState() { $('#musBtn').classList.toggle('live', !!(N && N.musicActive())); musInfo(); }
+/* Titel & Interpret – braucht einmalig Benachrichtigungszugriff */
+function musInfo() {
+  const el = $('#musInfo'); if (!el || $('#musBar').hidden) return;
+  if (N && N.musicAccess && !N.musicAccess()) {
+    if (cfg.musHide) { el.innerHTML = ''; el.hidden = true; return; }
+    el.hidden = false;
+    el.innerHTML = '<span class="mi-t muted">Titel anzeigen?</span><button class="mi-b" data-mu="access">Zugriff erlauben</button><button class="mi-x" data-mu="noInfo" aria-label="Nicht mehr fragen">×</button>';
+    return;
+  }
+  let o = null; try { o = N ? JSON.parse(N.musicInfo() || 'null') : {t: 'Beispieltitel', a: 'Interpret', app: 'YouTube', play: true}; } catch (e) {}
+  el.hidden = false;
+  el.innerHTML = o && (o.t || o.a) ? `<span class="mi-t">${esc(o.t || 'Unbekannter Titel')}</span><span class="mi-a">${esc([o.a, o.app].filter(Boolean).join(' · '))}</span>`
+    : '<span class="mi-a">Gerade läuft nichts' + (o && o.app ? ' · ' + esc(o.app) : '') + '</span>';
+}
+function musAccessSheet() {
+  openSheet('Musiktitel anzeigen', '<p>Damit LaserWerk Titel und Interpret von YouTube, Spotify & Co. anzeigen kann, braucht es den <b>Benachrichtigungszugriff</b>. LaserWerk liest damit nur die laufende Musik aus – keine Nachrichten, nichts wird gespeichert oder verschickt.</p><p class="muted">Ist der Schalter ausgegraut („Eingeschränkte Einstellung“): App-Info öffnen → oben rechts ⋮ → „Eingeschränkte Einstellungen zulassen“, dann nochmal hier.</p><div class="big-row"><button class="btn solid" id="maGo">Zugriff erlauben</button><button class="btn" id="maInfo">App-Info</button></div>');
+  $('#maGo').onclick = () => { $('#sheet').hidden = true; if (N) N.openMusicAccess(); else toast('Nur auf dem Handy'); };
+  $('#maInfo').onclick = () => { if (N) N.openAppInfo(); };
+}
 $('#musBtn').addEventListener('click', () => { const b = $('#musBar'); b.hidden = !b.hidden; $('#musBtn').classList.toggle('open', !b.hidden); if (!b.hidden) music(''); });
-$('#musBar').addEventListener('click', e => { const b = e.target.closest('[data-mu]'); if (!b) return; buzz(); music(b.dataset.mu); });
+$('#musBar').addEventListener('click', e => { const b = e.target.closest('[data-mu]'); if (!b) return; buzz();
+  if (b.dataset.mu === 'access') return musAccessSheet();
+  if (b.dataset.mu === 'noInfo') { cfg.musHide = true; saveCfg(); return musInfo(); }
+  music(b.dataset.mu); });
+setInterval(() => { if (!document.hidden && !$('#musBar').hidden) musInfo(); }, 2000);
 setInterval(() => { if (!document.hidden) musState(); }, 4000);

@@ -124,3 +124,14 @@
 #musBar svg{width:20px;height:20px;fill:none;stroke:var(--tx);stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
 #musBar .sep{width:1px;height:26px;background:var(--line2)}
 #musVol{min-width:44px;text-align:center;font-size:13px;color:var(--tx2);font-variant-numeric:tabular-nums}
+.toolbtn{margin:4px 0 14px;font-size:13.5px}
+nav{padding-left:6px;padding-right:6px}nav button{flex:1 1 auto;font-size:12px;letter-spacing:0;padding-left:3px;padding-right:3px;white-space:nowrap}
+/* 2.9 Musiktitel */
+#musBar{flex-wrap:wrap}
+.musinfo{flex:1 0 100%;display:flex;align-items:center;gap:8px;min-width:0;padding:2px 4px 8px;margin-bottom:2px;border-bottom:1px solid var(--line)}
+.musinfo[hidden]{display:none}
+.musinfo .mi-t{font-size:14px;color:var(--tx);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:0 1 auto}
+.musinfo .mi-t.muted{color:var(--tx2)}
+.musinfo .mi-a{font-size:12px;color:var(--mu);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:1 1 0}
+#musBar .musinfo button.mi-b{width:auto;height:30px;border-radius:999px;padding:0 12px;font-size:12.5px;margin-left:auto}
+#musBar .musinfo button.mi-x{width:30px;height:30px;font-size:18px;border:none;color:var(--mu)}
