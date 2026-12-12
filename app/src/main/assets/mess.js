@@ -127,7 +127,8 @@ const MS = (() => {
       p.points.forEach(pt => {
         if (o.room && pt.room !== o.room && !o.allPts) return;
         const cls = 'kp ' + pt.status + (pt.kind !== 'grid' ? ' xtra' : '') + (o.cur === pt.id ? ' now' : '') + (o.next === pt.id ? ' nx' : '');
-        s += `<circle class="${cls}" data-pt="${pt.id}" cx="${pt.x}" cy="${pt.y}" r="${o.cur === pt.id ? 150 : big ? 75 : 60}"/>`;
+        if (pt.status === 'excl') { const q = big || o.focus ? 85 : 65; s += `<g class="kx" data-pt="${pt.id}"><circle cx="${pt.x}" cy="${pt.y}" r="${q + 40}" fill="transparent"/><path d="M${pt.x - q} ${pt.y - q}L${pt.x + q} ${pt.y + q}M${pt.x + q} ${pt.y - q}L${pt.x - q} ${pt.y + q}"/></g>`; }
+        else s += `<circle class="${cls}" data-pt="${pt.id}" cx="${pt.x}" cy="${pt.y}" r="${o.cur === pt.id ? 150 : big ? 75 : 60}"/>`;
         if (o.labels && (big || o.focus)) { const fs = Math.round(Math.max(80, vb[2] / 34)); s += `<text class="kl" x="${pt.x}" y="${pt.y - fs * 0.9}" style="font-size:${fs}px">${esc(String(+(pt.label.split('-')[1] || 0)) || pt.label)}</text>`; }
       });
       if (o.cur) { const c2 = ptById(o.cur); if (c2) s += `<circle class="kring" cx="${c2.x}" cy="${c2.y}" r="260"/>`; }
@@ -293,7 +294,7 @@ const MS = (() => {
       <div class="big-row"><button class="btn solid" id="psSave">Speichern</button><button class="btn" id="psGo">Hier messen</button></div>
       <div class="acts" style="margin-top:12px">
         ${pt.status !== 'skip' ? '<button class="chip" data-ps="skip">Überspringen</button>' : '<button class="chip" data-ps="open">Wieder offen</button>'}
-        ${pt.status !== 'excl' ? '<button class="chip" data-ps="excl">Deaktivieren</button>' : '<button class="chip" data-ps="open">Aktivieren</button>'}
+        ${pt.status !== 'excl' ? '<button class="chip" data-ps="excl">Deaktivieren</button>' : '<button class="chip on" data-ps="reopen">Wieder aufnehmen &amp; messen</button>'}
         ${m ? '<button class="chip" data-ps="clear">Wert löschen</button>' : ''}
         <button class="chip" data-ps="move">Verschieben</button>
         ${pt.kind !== 'kontroll' ? '<button class="chip" data-ps="ctrl">Als Kontrollpunkt</button>' : ''}
@@ -314,6 +315,7 @@ const MS = (() => {
       else if (a === 'del') { if (!confirm(pt.label + ' löschen?')) return; p.points = p.points.filter(x => x !== pt); KM.orderPoints(p); }
       else if (a === 'move') { S.tab = 'plan'; S.mode = 'move'; S.moveId = id; $('#sheet').hidden = true; persist(); return render(); }
       else if (a === 'ctrl') { pt.kind = 'kontroll'; pt.touched = true; }
+      else if (a === 'reopen') { $('#sheet').hidden = true; return goMeasure(id, true); }
       else KM.setStatus(p, id, a === 'open' ? (p.meas[id] ? 'done' : 'open') : a);
       if (!persist()) toast('Speichern fehlgeschlagen');
       $('#sheet').hidden = true; render();
@@ -328,8 +330,15 @@ const MS = (() => {
   }
 
   /* ---------- Messmodus ---------- */
+  /* nicht messbaren Punkt wieder aufnehmen (z. B. Hindernis weggeräumt) */
+  function reactivate(id) {
+    const p = S.p, pt = ptById(id); if (!pt || pt.status !== 'excl') return false;
+    KM.setStatus(p, id, p.meas[id] ? 'done' : 'open'); if (pt.note === 'nicht messbar') pt.note = '';
+    return true;
+  }
   function goMeasure(id, edit) {
     const p = S.p;
+    if (reactivate(id)) { edit = true; toast((ptById(id) || {}).label + ' wieder aufgenommen'); }
     if (edit && p.pos.cur && p.pos.cur !== id) S.ret = p.pos.cur;
     p.pos.cur = id; const g = ptById(id); if (g) p.pos.room = g.room; persist(); S.tab = 'mess'; render();
   }
@@ -366,6 +375,7 @@ const MS = (() => {
       <div class="muted ks">${d} gemessen${sk ? ' · ' + sk + ' übersprungen' : ''}${ex ? ' · ' + ex + ' nicht messbar' : ''}</div></div>
       ${nextR ? `<button class="btn solid wide big" data-gor="${nextR.id}">Weiter mit ${esc(nextR.name)}</button>` : '<div class="empty">In den ausgewählten Räumen ist nichts mehr offen.</div>'}
       ${sk ? `<button class="btn wide" data-k="redoSkip">Übersprungene hier nachmessen (${sk})</button>` : ''}
+      ${ex ? `<button class="btn wide" data-k="redoExcl">Nicht messbare wieder aufnehmen (${ex})</button>` : ''}
       <button class="btn wide" data-k="roomPick">Anderen Raum wählen</button>
       <button class="btn wide" data-tab="ausw">Zur Auswertung</button>`;
   }
@@ -422,7 +432,8 @@ const MS = (() => {
     bindMap($('#kMini'), (q, t) => {
       const el = t && t.closest && t.closest('[data-pt]'); if (!el || el.dataset.pt === pt.id) return;
       const to = ptById(el.dataset.pt), mm = $('#mMsg'); if (!to || !mm) return;
-      mm.innerHTML = `Zu <b>${esc(to.label)}</b> wechseln?${to.status === 'done' ? ' (gemessen: ' + p.meas[to.id].raw + ' mm)' : ''} <button class="btn" id="mJump">Ja</button> <button class="btn" id="mNo">Nein</button>`;
+      mm.innerHTML = to.status === 'excl' ? `<b>${esc(to.label)}</b> ist als nicht messbar markiert. Wieder aufnehmen und jetzt messen? <button class="btn" id="mJump">Ja</button> <button class="btn" id="mNo">Nein</button>`
+        : `Zu <b>${esc(to.label)}</b> wechseln?${to.status === 'done' ? ' (gemessen: ' + p.meas[to.id].raw + ' mm)' : ''} <button class="btn" id="mJump">Ja</button> <button class="btn" id="mNo">Nein</button>`;
       $('#mJump').onclick = () => goMeasure(to.id, to.status === 'done'); $('#mNo').onclick = () => { mm.textContent = ''; };
     }, {fixed: true});
   }
@@ -884,10 +895,11 @@ const MS = (() => {
         const pt = curPoint(); if (!pt) return;
         KM.setStatus(p, pt.id, 'excl'); pt.note = 'nicht messbar';
         const nx = S.ret ? ptById(S.ret) : nextIn(pt.id); S.ret = null; setCur(nx, pt);
-        if (!persist()) toast('Speichern fehlgeschlagen'); else toast(pt.label + ' als nicht messbar markiert · unter „Werte“ wieder aktivierbar');
+        if (!persist()) toast('Speichern fehlgeschlagen'); else toast(pt.label + ' nicht messbar · ✕ auf der Karte antippen zum Zurückholen');
         return render();
       }
       case 'moveLaser': { const cs = KM.session(p, p.curSession); if (cs && !cs.verified) return verifySheet(); return moveWizard(0); }
+      case 'redoExcl': { p.points.forEach(x => { if (x.room === p.pos.room && x.status === 'excl') reactivate(x.id); }); p.pos.cur = null; persist(); return render(); }
       case 'redoSkip': { p.points.forEach(x => { if (x.room === p.pos.room && x.status === 'skip') KM.setStatus(p, x.id, 'open'); }); p.pos.cur = null; persist(); return render(); }
       case 'roomPick': {
         let no = 0;

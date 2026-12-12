@@ -1,4 +1,4 @@
-{"app":"LaserWerk","package":"de.hitzler.laserwerk","version":"1.11","versionCode":12,
- "url":"https://raw.githubusercontent.com/catcar727/LaserWerk/main/apk/laserwerk-1.11-release.apk",
- "size":341377,"sha256":"0bd6d8189b6b12da6d18ecb9c26d375d30dc2cd73c0fddea2064a7721979aa8b","date":"2026-12-12",
- "notes":"Bleibt im Raum: kein automatischer Sprung mehr in den nächsten Raum. Nach dem letzten Punkt entscheidest du, wie es weitergeht. Mini-Karte mit Punktnummern, andere Räume abgedunkelt, Wechsel nur nach Rückfrage."}
+{"app":"LaserWerk","package":"de.hitzler.laserwerk","version":"1.12","versionCode":13,
+ "url":"https://raw.githubusercontent.com/catcar727/LaserWerk/main/apk/laserwerk-1.12-release.apk",
+ "size":341377,"sha256":"2c9a0cc23524faa0e9fa3f20445fdfa1fb0dbe516699ab6f51e84f4ad1472d50","date":"2026-12-12",
+ "notes":"Nicht messbare Punkte als ✕ auf der Karte – antippen und wieder aufnehmen, wenn das Hindernis weg ist. Auch über Werte und die Raum-fertig-Seite."}

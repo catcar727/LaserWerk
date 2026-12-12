@@ -4,7 +4,7 @@
 const N = window.N || null;
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const esc = t => String(t == null ? '' : t).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
-const VER = N ? N.version() : '1.11';
+const VER = N ? N.version() : '1.12';
 const APP = 'LaserWerk', UPD_REPO = 'catcar727/laserwerk';
 const UPD_URL = 'https://raw.githubusercontent.com/' + UPD_REPO + '/main/latest.json';
 const LS = {
@@ -843,6 +843,7 @@ const INTRO = [
   {art: 'feedback', t: 'Feedback & Updates', p: 'Unten in der Leiste: Feedback mit Vorauswahl und Einstellungen. Neue Versionen findet LaserWerk bei jedem Öffnen selbst.'}
 ];
 const NEWS = [
+  {v: '1.12', art: 'learn', t: 'Nicht messbare zurückholen', p: 'Nicht messbare Punkte stehen als graues ✕ auf der Karte. Antippen → „Wieder aufnehmen und jetzt messen?“ – falls das Hindernis weg ist. Auch über „Werte“ und die Raum-fertig-Seite.'},
   {v: '1.11', art: 'scene', t: 'Bleibt im Raum', p: 'LaserWerk springt nicht mehr von selbst in den nächsten Raum. Ist ein Raum erledigt, entscheidest du: nächster Raum, Übersprungene nachmessen oder anderer Raum. Auf der Mini-Karte stehen die Punktnummern, ein Tipp fragt erst nach.'},
   {v: '1.10', art: 'learn', t: 'Kompakte Zifferntasten', p: 'Im Messmodus tippst du jetzt auf einer eigenen, flachen Zifferntastatur mit zwei Reihen. Die große Android-Tastatur bleibt zu, Grundriss und Messpunkte bleiben sichtbar. Umschalten im Projektmenü unter „Eingabe“.'},
   {v: '1.9', art: 'learn', t: 'Eingabe immer sichtbar', p: 'Beim Eintippen eines Messwerts sitzt die Eingabezeile jetzt direkt über der Tastatur – mit Punktnummer, großem Wert und „Speichern & weiter“. Nichts wird mehr verdeckt.'},

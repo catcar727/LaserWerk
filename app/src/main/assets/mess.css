@@ -150,3 +150,6 @@ body.padmode .klabel{font-size:34px;margin:0 0 4px}body.padmode .kmini{height:30
 .kdone-i{width:64px;height:64px;margin:0 auto 10px;border-radius:50%;border:1px solid var(--beam);color:var(--beam);font-size:30px;display:flex;align-items:center;justify-content:center}
 .kmini .kl{fill:#fff;font-weight:600;paint-order:stroke;stroke:#000;stroke-width:18}
 .kdone .page-t{font-size:26px;line-height:1.2;overflow-wrap:anywhere}
+/* 1.12 nicht messbare Punkte */
+.kx path{stroke:#9a9a9a;stroke-width:30;stroke-linecap:round}
+.kx{cursor:pointer}
