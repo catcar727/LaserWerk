@@ -160,4 +160,15 @@ t('Räume abwählen und Reihenfolge ändern', () => {
   const an = KM.analyze(p); assert(an.coverage > 0.99, 'Abdeckung nur über ausgewählte Räume');
   assert.strictEqual(KM.firstInRoom(p, ft.id).room, ft.id);
 });
+
+t('Ausgeschlossener Raum zählt nicht für Höhenunterschied, Ziel und Abdeckung', () => {
+  const p = KM.newProject('X'); p.grid.mode = 'room'; p.grid.perRoom = 10; KM.generateGrid(p);
+  const wa = p.rooms.find(r => r.code === 'WA'), k1 = p.rooms.find(r => r.code === 'K1');
+  const a = p.points.filter(x => x.room === wa.id), b = p.points.filter(x => x.room === k1.id);
+  KM.setMeasurement(p, a[0].id, 1000); KM.setMeasurement(p, a[1].id, 1010); KM.setMeasurement(p, b[0].id, 900);
+  assert.strictEqual(KM.analyze(p).diff, 110);
+  k1.exclude = true; const an = KM.analyze(p);
+  assert.strictEqual(an.diff, 10); assert.strictEqual(an.z, 1000 - p.mat.minLayer); assert.strictEqual(p.meas[b[0].id].raw, 900);
+  KM.setStatus(p, a[1].id, 'excl'); assert.strictEqual(KM.analyze(p).diff, 0);
+});
 console.log(n + ' Tests bestanden');

@@ -214,3 +214,7 @@ body.mmode .kseg{position:fixed;left:14px;right:14px;top:calc(var(--toph) + 2px)
 .mdone .big-row{flex-wrap:wrap}
 .mdone .big-row .btn{padding:11px 12px;font-size:13.5px}
 body.mmode #toast{bottom:auto;top:calc(var(--toph) + 96px)}
+/* 2.3 Ausschließen */
+.kmap.mm .kz.xr{fill:url(#hatch);fill-opacity:.35}
+.mhint.tap{pointer-events:auto;right:108px}
+.mhint.tap button{color:var(--tx);text-decoration:underline;font-size:12px}

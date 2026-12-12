@@ -1,4 +1,4 @@
-{"app":"LaserWerk","package":"de.hitzler.laserwerk","version":"2.2","versionCode":17,
- "url":"https://raw.githubusercontent.com/catcar727/LaserWerk/main/apk/laserwerk-2.2-release.apk",
- "size":345473,"sha256":"3b5d34c9f7e5c3dbff10d86fc09887acad2a409041726c0d21ed348918900bd9","date":"2026-12-12",
- "notes":"Musiksteuerung: ♪ oben rechts öffnet Play/Pause, Titel vor/zurück und Lautstärke für die laufende Musik-App. Auch auf Fernbedienungs-Tasten legbar."}
+{"app":"LaserWerk","package":"de.hitzler.laserwerk","version":"2.3","versionCode":18,
+ "url":"https://raw.githubusercontent.com/catcar727/LaserWerk/main/apk/laserwerk-2.3-release.apk",
+ "size":345473,"sha256":"8d35a18835f4653b995c8156e966935dc5b8bf385a70bf4801d5b33b935b477c","date":"2026-12-12",
+ "notes":"Räume und Bereiche ausschließen: unter ⋯ im Messbildschirm „Bereich ausschließen“ (zwei Ecken antippen) oder „Ganzen Raum ausschließen“. Werte bleiben gespeichert, zählen aber nicht mehr mit."}

@@ -103,7 +103,7 @@ const MS = (() => {
     if (!o.noImg) s += `<image class="kimg" href="${im.src}" x="${-c.px[0] * kx}" y="${-c.px[1] * ky}" width="${im.w * kx}" height="${im.h * ky}" preserveAspectRatio="none"/>`;
     p.rooms.forEach(r => {
       const cur = o.room && o.room === r.id;
-      r.zones.forEach(z => { s += `<polygon class="kz${cur ? ' cur' : o.focus ? ' dim' : ''}${r.level ? '' : ' nolv'}${r.measure === false ? ' off' : ''}" points="${z.poly.map(q => q.join(',')).join(' ')}"/>`; });
+      r.zones.forEach(z => { s += `<polygon class="kz${cur ? ' cur' : o.focus ? ' dim' : ''}${r.level ? '' : ' nolv'}${r.measure === false || r.exclude ? ' off' : ''}" points="${z.poly.map(q => q.join(',')).join(' ')}"/>`; });
     });
     /* Heatmap-Zellen */
     if (o.heat) {
@@ -394,7 +394,7 @@ const MS = (() => {
     let s = `<svg class="kmap mm" viewBox="${vb.join(' ')}" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet">`;
     s += '<defs><pattern id="hatch" width="160" height="160" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M0 0V160" stroke="#7d7d7d" stroke-width="30"/></pattern></defs>';
     s += `<image class="kimg" href="${im.src}" x="${-c.px[0] * kx}" y="${-c.px[1] * ky}" width="${im.w * kx}" height="${im.h * ky}" preserveAspectRatio="none"/>`;
-    p.rooms.forEach(r => r.zones.forEach(z => { s += `<polygon class="kz${r.id === p.pos.room ? ' cur' : ' dim'}${r.measure === false ? ' off' : ''}" points="${z.poly.map(q => q.join(',')).join(' ')}"/>`; }));
+    p.rooms.forEach(r => r.zones.forEach(z => { s += `<polygon class="kz${r.id === p.pos.room ? ' cur' : ' dim'}${r.measure === false ? ' off' : ''}${r.exclude ? ' xr' : ''}" points="${z.poly.map(q => q.join(',')).join(' ')}"/>`; }));
     p.rooms.forEach(r => (r.excl || []).forEach(e => { s += `<polygon class="kex" points="${e.poly.map(q => q.join(',')).join(' ')}"/>`; }));
     p.walls.forEach(w => { s += `<line class="kwall" x1="${w.line[0][0]}" y1="${(w.line[0][1] + w.line[1][1]) / 2}" x2="${w.line[1][0]}" y2="${(w.line[0][1] + w.line[1][1]) / 2}"/>`; });
     const byId = {}; an.all.forEach(i => byId[i.pt.id] = i);
@@ -414,6 +414,7 @@ const MS = (() => {
       }
       s += g + '</g>';
     });
+    if (S.exA) s += `<circle cx="${S.exA[0]}" cy="${S.exA[1]}" r="110" style="fill:var(--warm)"/>`;
     if (over) p.rooms.forEach(r => { const z = r.zones.slice().sort((a, b) => KM.polyArea(b.poly) - KM.polyArea(a.poly))[0], b = KM.bbox([z.poly]), pts = p.points.filter(x => x.room === r.id && x.status !== 'excl');
       s += `<text class="rl" x="${(b.x0 + b.x1) / 2}" y="${(b.y0 + b.y1) / 2 + 120}">${esc(r.code)} ${pts.filter(x => x.status === 'done').length}/${pts.length}</text>`; });
     return s + '</svg>';
@@ -441,7 +442,8 @@ const MS = (() => {
     const m = pt ? p.meas[pt.id] : null, it = pt ? an.all.find(i => i.pt === pt) : null;
     let info = '';
     if (pt) {
-      if (pt.status === 'excl') info = 'nicht messbar · Wert eingeben holt ihn zurück';
+      if (pt.status === 'excl') info = m ? `ausgeschlossen · Wert ${m.raw} mm bleibt gespeichert` : 'nicht messbar · Wert eingeben holt ihn zurück';
+      else if (r.exclude && m) info = `gemessen <b>${m.raw} mm</b> · Raum ist ausgeschlossen`;
       else if (m) info = `gemessen <b>${m.raw} mm</b>` + (it && it.d != null && an.maxD != null ? (it.d !== m.raw ? ' (norm. ' + it.d + ')' : '') + ' · ' + (an.maxD - it.d) + ' mm über tiefstem' : ' · wartet auf Kontrollpunkt') ;
       else info = pt.status === 'skip' ? 'übersprungen' : 'offen' + (pt.kind !== 'grid' ? ' · ' + KIND[pt.kind] : '');
     }
@@ -459,11 +461,11 @@ const MS = (() => {
         <div class="big-row">${nextR ? `<button class="btn solid" data-gor="${nextR.id}">Weiter: ${esc(nextR.name)}</button>` : ''}${sk ? `<button class="btn" data-k="redoSkip">${sk} Übersprungene</button>` : ''}<button class="btn" data-k="ovw">Übersicht</button><button class="btn" data-k="more">⋯</button></div></div>`;
     }
     tabEl().innerHTML = `<div class="mfull">
-      <button class="mstat" data-k="ovw"><b>${S.overview ? 'Alle Räume' : esc(r.name)}</b><span>${S.overview ? 'Raum antippen' : rd + '/' + rp.length + (dRoom != null ? ' · Δ ' + dRoom + ' mm' : '') + (an.diff != null ? ' · gesamt Δ ' + an.diff : '')}</span></button>
+      <button class="mstat" data-k="ovw"><b>${S.overview ? 'Alle Räume' : esc(r.name) + (r.exclude ? ' (ausgeschlossen)' : '')}</b><span>${S.overview ? 'Raum antippen' : rd + '/' + rp.length + (dRoom != null ? ' · Δ ' + dRoom + ' mm' : '') + (an.diff != null ? ' · gesamt Δ ' + an.diff : '')}</span></button>
       <div id="mLas">${laserWarn()}</div>
       <div class="mmap" id="mMap">${measSVG(S.mvb, an, pt ? pt.id : null)}
         <div class="mleg"><i style="background:linear-gradient(90deg,${VIR.join(',')})"></i><span>tief</span><span>hoch</span></div>
-        ${addMode() ? '<div class="mhint">Freie Stelle antippen = neuer Punkt</div>' : ''}
+        ${S.exM ? `<div class="mhint tap">${S.exA ? 'Gegenüberliegende Ecke antippen' : 'Bereich ausschließen: erste Ecke antippen'} · <button data-k="exCancel">Abbrechen</button></div>` : addMode() ? '<div class="mhint">Freie Stelle antippen = neuer Punkt</div>' : ''}
       </div>
       <div class="mtools"><button class="mt${S.overview ? ' on' : ''}" data-k="ovw">${S.overview ? 'Zum Raum' : 'Übersicht'}</button><button class="mt${addMode() ? ' on warm' : ''}" data-k="addMode">＋ Punkt</button><button class="mt${autoNext() ? ' on' : ''}" data-k="auto">Auto-weiter</button><button class="mt" data-k="undo" aria-label="Rückgängig">↶</button></div>
       <div class="mentry">${entry}</div></div>`;
@@ -476,8 +478,33 @@ const MS = (() => {
     return best;
   }
   function selectPt(pt, quiet) { const p = S.p; p.pos.cur = pt.id; p.pos.room = pt.room; S.overview = false; S.ret = null; persist(); if (!quiet) render(); }
+  /* Rechteck-Bereich ausschließen: Punkte darin zählen nicht mehr mit (Werte bleiben gespeichert) */
+  function exclRect(a, q) {
+    const p = S.p, r = p.rooms.find(rr => rr.zones.some(z => KM.pip(a, z.poly)));
+    if (!r || Math.abs(q[0] - a[0]) < 80 || Math.abs(q[1] - a[1]) < 80) return toast('Bereich zu klein – bitte zwei gegenüberliegende Ecken antippen');
+    const x0 = Math.min(a[0], q[0]), x1 = Math.max(a[0], q[0]), y0 = Math.min(a[1], q[1]), y1 = Math.max(a[1], q[1]);
+    r.excl = r.excl || []; r.excl.push({id: KM.uid(), poly: [[x0, y0], [x1, y0], [x1, y1], [x0, y1]].map(v => v.map(Math.round))});
+    const inside = p.points.filter(pt => pt.room === r.id && pt.x >= x0 && pt.x <= x1 && pt.y >= y0 && pt.y <= y1);
+    const gone = inside.filter(pt => pt.status === 'open' && pt.kind === 'grid' && !p.meas[pt.id]);
+    p.points = p.points.filter(pt => !gone.includes(pt));
+    const ex = inside.filter(pt => !gone.includes(pt) && pt.status !== 'excl'); ex.forEach(pt => KM.setStatus(p, pt.id, 'excl'));
+    if (p.pos.cur && !ptById(p.pos.cur)) p.pos.cur = null;
+    KM.orderPoints(p); if (!persist()) toast('Speichern fehlgeschlagen');
+    else toast('Bereich ausgeschlossen · ' + ex.length + ' Punkte zählen nicht mehr mit' + (gone.length ? ', ' + gone.length + ' offene entfernt' : ''));
+  }
   function measTap(q) {
-    const p = S.p, n = nearest(q), r = KM.roomOf(p, q);
+    const p = S.p, n = nearest(q), r = KM.roomOf(p, q) || p.rooms.find(rr => rr.zones.some(z => KM.pip(q, z.poly)));
+    if (S.exM) {
+      if (!p.rooms.some(rr => rr.zones.some(z => KM.pip(q, z.poly)))) return toast('Bitte innerhalb eines Raums tippen');
+      if (!S.exA) { S.exA = [Math.round(q[0]), Math.round(q[1])]; return render(); }
+      const a = S.exA; S.exA = null; S.exM = false; exclRect(a, q); return render();
+    }
+    /* Tipp in einen ausgeschlossenen Bereich (kein Punkt in der Nähe): aufheben? */
+    if (!n) for (const rr of p.rooms) { const e = (rr.excl || []).find(x => KM.pip(q, x.poly)); if (e) {
+      if (!confirm('Diesen ausgeschlossenen Bereich wieder aufnehmen?')) return;
+      rr.excl = rr.excl.filter(x => x !== e);
+      p.points.forEach(pt => { if (pt.room === rr.id && pt.status === 'excl' && KM.pip([pt.x, pt.y], e.poly)) reactivate(pt.id); });
+      persist(); toast('Bereich wieder aufgenommen'); return render(); } }
     if (addMode() && r && !(n && Math.hypot(n.x - q[0], n.y - q[1]) < ptR(n) * 1.1)) {
       const pt = KM.addPoint(p, q[0], q[1], 'extra'); if (!pt) return;
       r.measure = true; return selectPt(pt);
@@ -497,11 +524,11 @@ const MS = (() => {
       h += `<div class="fb-l" style="margin-top:0">Punkt ${esc(pt.label)}</div>`;
       if (m) h += b('clearVal', 'Wert löschen', 'Der Punkt wird wieder offen');
       if (pt.status === 'excl') h += b('reopenPt', 'Wieder aufnehmen', 'Hindernis ist weg');
-      else h += b('skip', 'Überspringen', 'Kommt am Ende des Raums nochmal') + b('nope', 'Nicht messbar', 'Möbel, Kessel, Stufe …');
+      else h += b('skip', 'Überspringen', 'Kommt am Ende des Raums nochmal') + (m ? b('nope', 'Nicht werten', 'Wert bleibt gespeichert, zählt aber nicht mit') : b('nope', 'Nicht messbar', 'Möbel, Kessel, Stufe …'));
       if (pt.kind !== 'grid' && !m) h += b('delPt', 'Punkt entfernen', 'Selbst gesetzten Punkt löschen');
       h += b('details', 'Details & Verlauf', 'Position, Art, verschieben, Kontrollpunkt');
     }
-    h += `<div class="fb-l">${esc(r ? r.name : 'Raum')}</div>` + b('roomDone', 'Raum fertig', 'Offene Punkte hier auslassen') + b('moveLaser', 'Laser versetzen', 'Assistent mit Kontrollpunkt') + b('roomPick', 'Raumliste', 'Alle Räume mit Fortschritt');
+    h += `<div class="fb-l">${esc(r ? r.name : 'Raum')}</div>` + b('exArea', 'Bereich ausschließen', 'Absatz, Podest, Schacht: zwei Ecken antippen') + b('exRoom', r && r.exclude ? 'Raum wieder werten' : 'Ganzen Raum ausschließen', r && r.exclude ? 'Messwerte zählen wieder mit' : 'Messwerte bleiben, zählen aber nicht mit') + b('roomDone', 'Raum fertig', 'Offene Punkte hier auslassen') + b('moveLaser', 'Laser versetzen', 'Assistent mit Kontrollpunkt') + b('roomPick', 'Raumliste', 'Alle Räume mit Fortschritt');
     openSheet(pt ? pt.label : 'Mehr', h);
     $('#sheetBody').onclick = e => { if (!e.target.closest('[data-k]')) return; $('#sheet').hidden = true; onClick(e); };
   }
@@ -758,8 +785,9 @@ const MS = (() => {
       <div class="f2"><div><label>Fläche (m²)</label><input class="inp" id="rmA" inputmode="decimal" value="${f1(r.area, 2)}"></div><div><label>Bodenaufbau später (mm)</label><input class="inp" id="rmF" inputmode="numeric" value="${r.finish || 0}"></div></div>
       <p class="muted ks">Fläche aus dem Plan: ${m2(KM.zoneArea(r))} gezeichnet. Mit dem Bodenaufbau (z. B. Fliese 12 mm statt Vinyl 4 mm) gleicht LaserWerk auf gleiche Fertigfußbodenhöhe aus.</p>
       <label class="set"><div class="l">In die Nivellierung einbeziehen<small>Aus bei Räumen mit Sollgefälle</small></div><span class="sw"><input type="checkbox" id="rmL" ${r.level ? 'checked' : ''}><span></span></span></label>
+      <label class="set"><div class="l">Aus der Auswertung ausschließen<small>Messwerte bleiben gespeichert, zählen aber nirgends mit</small></div><span class="sw"><input type="checkbox" id="rmX" ${r.exclude ? 'checked' : ''}><span></span></span></label>
       <button class="btn solid wide" id="rmGo">Speichern</button>`);
-    $('#rmGo').onclick = () => { r.name = $('#rmN').value.trim() || r.name; const a = num($('#rmA').value); if (a != null && a > 0) r.area = a; r.finish = Math.max(0, Math.round(num($('#rmF').value) || 0)); r.level = $('#rmL').checked; if (!persist()) toast('Speichern fehlgeschlagen'); $('#sheet').hidden = true; render(); };
+    $('#rmGo').onclick = () => { r.name = $('#rmN').value.trim() || r.name; const a = num($('#rmA').value); if (a != null && a > 0) r.area = a; r.finish = Math.max(0, Math.round(num($('#rmF').value) || 0)); r.level = $('#rmL').checked; r.exclude = $('#rmX').checked; if (!persist()) toast('Speichern fehlgeschlagen'); $('#sheet').hidden = true; render(); };
   }
 
   /* ---------- Export ---------- */
@@ -947,6 +975,9 @@ const MS = (() => {
       case 'moveLaser': { const cs = KM.session(p, p.curSession); if (cs && !cs.verified) return verifySheet(); return moveWizard(0); }
       case 'redoExcl': { p.points.forEach(x => { if (x.room === p.pos.room && x.status === 'excl') reactivate(x.id); }); p.pos.cur = null; persist(); return render(); }
       case 'more': return moreSheet();
+      case 'exArea': S.exM = true; S.exA = null; S.overview = false; return render();
+      case 'exCancel': S.exM = false; S.exA = null; return render();
+      case 'exRoom': { const r = roomById(p.pos.room); if (r) { r.exclude = !r.exclude; persist(); toast(r.name + (r.exclude ? ' zählt nicht mehr mit' : ' zählt wieder mit')); } return render(); }
       case 'ovw': S.overview = !S.overview; if (!S.overview) S.mvb = null; return render();
       case 'addMode': S.addMode = !addMode(); return render();
       case 'auto': p.settings.auto = !autoNext(); persist(); return render();

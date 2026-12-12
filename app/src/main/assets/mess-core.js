@@ -305,7 +305,7 @@
     const vals = [];
     p.points.forEach(pt => {
       const r = p.rooms.find(x => x.id === pt.room); if (!r) return;
-      const d = pt.status === 'excl' ? null : norm(p, pt.id);
+      const d = pt.status === 'excl' || r.exclude ? null : norm(p, pt.id);
       const item = {pt, room: r, d, adj: d == null ? null : d - (r.finish || 0)};
       res.all.push(item);
       if (d != null && lvRooms.has(r.id)) vals.push(item);
@@ -349,7 +349,7 @@
     res.bags = p.mat.bag > 0 ? Math.ceil(res.kgRes / p.mat.bag - 1e-9) : 0;
     res.cost = res.bags * (p.mat.price || 0);
     res.rooms.forEach(o => o.active = o.room.measure !== false);
-    const tot = res.rooms.filter(o => o.room.level && o.active).reduce((a, o) => [a[0] + o.n, a[1] + o.measured], [0, 0]);
+    const tot = res.rooms.filter(o => o.room.level && o.active && !o.room.exclude).reduce((a, o) => [a[0] + o.n, a[1] + o.measured], [0, 0]);
     res.coverage = tot[0] ? tot[1] / tot[0] : 0;
     res.coarse = gridMode(p) === 'room';
     res.final = res.coverage >= 0.999 && !res.locked.length && !res.coarse;

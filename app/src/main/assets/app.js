@@ -4,7 +4,7 @@
 const N = window.N || null;
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const esc = t => String(t == null ? '' : t).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
-const VER = N ? N.version() : '2.2';
+const VER = N ? N.version() : '2.3';
 const APP = 'LaserWerk', UPD_REPO = 'catcar727/laserwerk';
 const UPD_URL = 'https://raw.githubusercontent.com/' + UPD_REPO + '/main/latest.json';
 const LS = {
@@ -846,6 +846,7 @@ const INTRO = [
   {art: 'feedback', t: 'Feedback & Updates', p: 'Unten in der Leiste: Feedback mit Vorauswahl und Einstellungen. Neue Versionen findet LaserWerk bei jedem Öffnen selbst.'}
 ];
 const NEWS = [
+  {v: '2.3', art: 'scene', t: 'Räume und Bereiche ausschließen', p: 'Im Messbildschirm unter ⋯: „Bereich ausschließen“ (zwei Ecken antippen, z. B. um einen Absatz) oder „Ganzen Raum ausschließen“. Die Werte bleiben gespeichert, zählen aber nicht mehr für Höhenunterschied, Zielhöhe, Heatmap und Material. Einzelne Punkte: ⋯ → „Nicht werten“.'},
   {v: '2.2', art: 'remote', t: 'Musiksteuerung', p: 'Oben rechts neben Bluetooth: ♪ antippen für Play/Pause, Titel vor/zurück und Lautstärke. Steuert die laufende Musik-App (YouTube Music, Spotify …). Die Befehle lassen sich auch auf Fernbedienungs-Tasten legen.'},
   {v: '2.1', art: 'tilt', t: '„Lücken schätzen“ verbessert', p: 'Schätzt jetzt alle offenen, übersprungenen und nicht messbaren Punkte eines Raums, sobald dort mindestens zwei Werte gemessen sind – schraffiert dargestellt. Eine Meldung sagt, wie viele Felder geschätzt wurden.'},
   {v: '2.0', art: 'grid', t: 'Messen ganz neu', p: 'Die Karte ist jetzt der Messbildschirm: groß, mit zwei Fingern zoombar, Punkte fingergroß. Punkt antippen, Wert tippen, Speichern – fertig. Gemessene Punkte färben sich sofort nach Höhe und zeigen ihren Wert.'},
