@@ -950,6 +950,11 @@ const MS = (() => {
     { const ly = an.all.filter(i => i.layer != null); if (ly.length) h += thickHint(an, Math.max(...ly.map(i => i.layer))); }
     h += sec('Vorlagen', 'Richtwerte', `<div class="ktpl">${TPL.map((t, i) => `<button class="ktp${mt.product === t.n ? ' on' : ''}" data-ptpl="${i}"><b>${t.n}</b><small>${t.d} · ${f1(t.cons, 1)} kg/m²/mm</small></button>`).join('')}</div><p class="muted ks">Setzt Verbrauch, Mindest- und Maximalschicht und Sackgewicht. Dein Preis bleibt. Die Angaben auf deinem Sack haben immer Vorrang.</p>`);
     h += sec('Produkt', '', `<input class="inp" data-mat="product" placeholder="Produktname (optional)" value="${esc(mt.product || '')}"><div class="f2">${fld('cons', 'Verbrauch', 'kg/m²/mm')}${fld('bag', 'Sackgewicht', 'kg')}${fld('price', 'Preis je Sack', '€')}${fld('reserve', 'Reserve', '%')}${fld('minLayer', 'Mindestschicht', 'mm')}${fld('maxLayer', 'Max. Schicht', 'mm')}</div>`);
+    { const lv = an.rooms.filter(o => o.room.level && !o.room.exclude && o.kg != null), tot = lv.reduce((t, o) => t + o.area, 0);
+      h += sec('Flächen', f1(tot, 1) + ' m² in der Menge', `<p class="muted ks">Die Fläche bestimmt die Menge direkt: 1 m² weniger spart bei 20 mm Schicht rund 32 kg. Trag hier die echten Werte ein – z. B. ausgemessen oder aus dem Bauplan. Ausgeschlossene Bereiche werden automatisch abgezogen.</p>` +
+        p.rooms.map(r => { const o = an.rooms.find(x => x.room === r), exA = (r.excl || []).reduce((t, e) => t + KM.polyArea(e.poly), 0) / 1e6, plan = KM.zoneArea(r) + exA;
+          return `<div class="rowx karea${r.level && !r.exclude ? '' : ' off'}"><div class="l">${esc(r.code)} · ${esc(r.name)}<small>Plan ${f1(plan, 1)} m²${exA ? ' · −' + f1(exA, 1) + ' m² ausgeschlossen → zählt ' + f1(o ? o.area : 0, 1) + ' m²' : ''}${!r.level || r.exclude ? ' · zählt nicht' : o && o.kg == null ? ' · noch ohne Messwerte, zählt noch nicht' : ''}</small></div><div class="kar"><input class="inp" data-area="${r.id}" inputmode="decimal" value="${f1(r.area != null && r.area !== '' ? +r.area : plan, 2)}"><span>m²</span></div></div>`; }).join('') +
+        `<div class="rowx"><div class="l"><b style="font-weight:500">Summe in der Menge</b><small>${lv.map(o => esc(o.room.code)).join(' + ')}</small></div><span class="kv">${f1(tot, 1)} m²</span></div>`); }
     h += sec('Zielhöhe', '', zBlock(an));
     h += sec('Je Raum', '', an.rooms.map(o => `<div class="rowx"><div class="l">${esc(o.room.code)} · ${esc(o.room.name)}<small>${m2(o.area)} · ${Math.round(o.coverage * 100)} % gemessen${o.meanLayer != null ? ' · Ø ' + f1(o.meanLayer, 1) + ' mm' : ''}${o.room.finish ? ' · Aufbau ' + o.room.finish + ' mm' : ''}${o.room.level ? '' : ' · ausgenommen'}</small></div><span>${o.kg != null ? f1(o.kg, 0) + ' kg' : '–'}</span><button class="btn" data-room="${o.room.id}">Ändern</button></div>`).join(''));
     h += `<div class="kstats"><div><b>${f1(an.kg, 0)}</b><small>kg Masse</small></div><div><b>${f1(an.kgRes, 0)}</b><small>kg mit ${f1(mt.reserve, 0)} % Reserve</small></div><div><b>${an.bags}</b><small>Säcke à ${f1(mt.bag, 0)} kg</small></div><div><b>${mt.price ? f1(an.cost, 2) + ' €' : '–'}</b><small>Kosten</small></div></div>
@@ -1466,6 +1471,9 @@ const MS = (() => {
     }
   }
   function onChange(e) {
+    if (e.target.dataset && e.target.dataset.area && S.p) { const r = roomById(e.target.dataset.area), v = num(e.target.value);
+      if (r && v != null && v > 0) { r.area = Math.round(v * 100) / 100; if (!persist()) toast('Speichern fehlgeschlagen'); else toast(r.code + ': ' + f1(r.area, 2) + ' m² gespeichert'); }
+      const y = $('#v-mess').scrollTop; render(); $('#v-mess').scrollTop = y; return; }
     const t = e.target, k = t.dataset && t.dataset.mat; if (!k || !S.p) return;
     if (k === 'product') S.p.mat.product = t.value.trim();
     else if (k === 'manualZ') { const v = t.value.trim(); S.p.mat.manualZ = v === '' ? null : parseInt(v, 10); }

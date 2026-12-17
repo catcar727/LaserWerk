@@ -378,7 +378,8 @@
     p.rooms.forEach(r => {
       const its = res.all.filter(i => i.room === r && i.pt.status !== 'excl' && !isDoor(i.pt));
       const meas = its.filter(i => i.d != null);
-      const area = r.area != null && r.area !== '' ? +r.area : zoneArea(r);
+      const exA = (r.excl || []).reduce((s, e) => s + polyArea(e.poly), 0) / 1e6;
+      const area = r.area != null && r.area !== '' ? Math.max(0, +r.area - exA) : zoneArea(r);
       const o = {room: r, n: its.length, measured: meas.length, coverage: its.length ? meas.length / its.length : 0, area};
       if (meas.length) { o.minD = Math.min(...meas.map(i => i.d)); o.maxD = Math.max(...meas.map(i => i.d)); }
       o.z = res.zRooms[r.id] != null ? res.zRooms[r.id] : null;

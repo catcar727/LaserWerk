@@ -275,3 +275,5 @@ body.mmode #toast{bottom:auto;top:calc(var(--toph) + 96px)}
 .kstats.k3{grid-template-columns:repeat(3,1fr)}
 .inp.ro{display:flex;align-items:center;color:var(--tx2)}
 .mtools{gap:5px;padding-left:8px;padding-right:8px}.mtools .mt{padding:8px 9px;font-size:12px}.mtools .mt[data-k=rot],.mtools .mt[data-k=undo]{padding:5px 8px;font-size:15px}
+.karea.off{opacity:.55}
+.kar{flex:none;display:flex;align-items:center;gap:6px;width:112px}.kar .inp{text-align:right;padding:8px 10px;margin:0}.kar span{color:var(--mu);font-size:12px}

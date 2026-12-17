@@ -4,7 +4,7 @@
 const N = window.N || null;
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const esc = t => String(t == null ? '' : t).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
-const VER = N ? N.version() : '3.1';
+const VER = N ? N.version() : '3.2';
 const APP = 'LaserWerk', UPD_REPO = 'catcar727/laserwerk';
 const UPD_URL = 'https://raw.githubusercontent.com/' + UPD_REPO + '/main/latest.json';
 const LS = {
@@ -856,6 +856,7 @@ const INTRO = [
   {art: 'feedback', t: 'Feedback & Updates', p: 'Feedback mit Vorauswahl findest du in den Einstellungen. Neue Versionen findet LaserWerk bei jedem Öffnen selbst.'}
 ];
 const NEWS = [
+  {v: '3.2', art: 'grid', t: 'Flächen je Raum', p: 'Material → Flächen: für jeden Raum die Quadratmeter direkt eintragen, z. B. ausgemessen oder aus dem Bauplan. Daneben steht die Fläche aus dem Plan, unten die Summe, die in die Menge eingeht. Ausgeschlossene Bereiche werden jetzt automatisch abgezogen.'},
   {v: '3.1', art: 'scene', t: 'Türdurchgänge messen', p: 'Messen → „Türen“: Die ganze Etage erscheint, du tippst mitten in einen Durchgang – die App legt dort eine Tür ◆ an und erkennt die beiden Räume. Wert eingeben, fertig. Auto › springt von Tür zu Tür. Bestehende Messungen bleiben unberührt.'},
   {v: '3.1', art: 'grid', t: 'Zielhöhe an den Türen ausrichten', p: 'Auswerten → Türdurchgänge: alle Türen mit ihrer Höhe im Vergleich zu den Räumen daneben. Mit „Zielhöhe ausrichten an: Türen“ wählst du höchste Tür, Ø aller Türen, tiefste Tür oder eine bestimmte – plus wie viel Schicht an der Tür liegen soll.'},
   {v: '3.1', art: 'tilt', t: 'Jeden Raum einzeln', p: 'Unter der Heatmap wählst du einen Raum: Die Karte zoomt hinein und darunter steht, wie viel du dort gießen musst (Ø, dünnste und dickste Stelle, kg, Säcke), was höher liegt als das Ziel und wie seine Türen passen. „Je Raum“ antippen geht auch.'},
