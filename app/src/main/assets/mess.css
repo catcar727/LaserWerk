@@ -261,3 +261,17 @@ body.mmode #toast{bottom:auto;top:calc(var(--toph) + 96px)}
 .kgr.kgh{font-size:10.5px;color:var(--mu);letter-spacing:.04em;padding:8px 4px}
 .kgr.on{background:var(--sel-bg);color:var(--sel-tx);border-radius:10px}.kgr.on .tagok{color:#2e8b3e}
 .kgr.rec span:first-child:after{content:" ★";color:var(--warm)}
+/* 3.1 Türdurchgänge */
+.mp.md .c{fill:#111;stroke:var(--warm)}
+.mp.md.done .c{stroke:#fff}
+.mp.md text{text-anchor:middle;font-weight:600;pointer-events:none}
+.mp.md .halo{fill:none;stroke:var(--warm);stroke-width:40;opacity:.7}
+.mghost{fill:#3a3a3a;opacity:.55;pointer-events:none}
+.mdoor rect{fill:#000;stroke:var(--warm);stroke-width:36}
+.mdoor text{fill:#fff;font-size:190px;text-anchor:middle;font-weight:600;pointer-events:none}
+.kroomc{margin-top:4px}
+.kroomcard{display:block;margin:12px 0 4px;border:1px solid var(--line2);border-radius:16px;padding:14px}
+.krh{display:flex;flex-direction:column;gap:2px;margin-bottom:8px}.krh b{font-weight:500;font-size:16px}.krh span{font-size:12px;color:var(--mu)}
+.kstats.k3{grid-template-columns:repeat(3,1fr)}
+.inp.ro{display:flex;align-items:center;color:var(--tx2)}
+.mtools{gap:5px;padding-left:8px;padding-right:8px}.mtools .mt{padding:8px 9px;font-size:12px}.mtools .mt[data-k=rot],.mtools .mt[data-k=undo]{padding:5px 8px;font-size:15px}

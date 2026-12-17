@@ -204,6 +204,28 @@
     p.points.push(pt); orderPoints(p); return pt;
   }
 
+  /* ---------- Türdurchgänge ---------- */
+  /* Abstand Punkt → Raum (0, wenn innen) */
+  function distRoom(r, q) {
+    if (inRoom(q, r)) return 0;
+    let best = Infinity;
+    r.zones.forEach(z => z.poly.forEach((a, i) => { const b = z.poly[(i + 1) % z.poly.length], dx = b[0] - a[0], dy = b[1] - a[1], L = dx * dx + dy * dy;
+      const t = L ? Math.max(0, Math.min(1, ((q[0] - a[0]) * dx + (q[1] - a[1]) * dy) / L)) : 0;
+      best = Math.min(best, Math.hypot(q[0] - a[0] - t * dx, q[1] - a[1] - t * dy)); }));
+    return best;
+  }
+  /* Tür = Messpunkt im Durchgang zwischen zwei Räumen (kind 'door', room + room2) */
+  function doorRooms(p, x, y) {
+    return p.rooms.map(r => ({r, d: distRoom(r, [x, y])})).filter(o => o.d <= 900).sort((a, b) => a.d - b.d).map(o => o.r);
+  }
+  function addDoor(p, x, y) {
+    const rs = doorRooms(p, x, y); if (!rs.length) return null;
+    let n = 0; p.points.forEach(pt => { const m = pt.kind === 'door' && /^T(\d+)$/.exec(pt.label); if (m) n = Math.max(n, +m[1]); });
+    const pt = {id: uid(), label: 'T' + (n + 1), room: rs[0].id, room2: rs[1] ? rs[1].id : null, x: Math.round(x), y: Math.round(y), seq: 0, status: 'open', kind: 'door', note: '', cell: 400};
+    p.points.push(pt); orderPoints(p); return pt;
+  }
+  const isDoor = pt => pt && pt.kind === 'door';
+
   /* ---------- Messen ---------- */
   function parseInput(v, plaus) {
     const s = String(v == null ? '' : v).trim();
@@ -269,7 +291,7 @@
   function nextOpen(p, afterId) {
     const all = p.points;
     const i = afterId ? all.findIndex(x => x.id === afterId) : -1;
-    const rot = all.slice(i + 1).concat(all.slice(0, i + 1)).filter(x => x.status !== 'excl' && roomActive(p, x.room));
+    const rot = all.slice(i + 1).concat(all.slice(0, i + 1)).filter(x => x.status !== 'excl' && x.kind !== 'door' && roomActive(p, x.room));
     return rot.find(x => x.status === 'open') || rot.find(x => x.status === 'skip' && !x.rest) || null;
   }
   /* erster offener Punkt eines Raums (beim Raumwechsel) */
@@ -320,7 +342,19 @@
     const manual = p.mat.manualZ != null && p.mat.manualZ !== '';
     res.zMode = p.mat.zMode === 'room' ? 'room' : 'common';
     res.zRooms = {};
-    const zOf = items => items.length ? Math.min(...items.map(i => i.adj)) - p.mat.minLayer : null;
+    /* Türen: gemessene Durchgänge; Zielhöhe optional daran ausrichten */
+    res.doors = res.all.filter(i => isDoor(i.pt) && i.pt.status !== 'excl').map(i => ({i, rooms: [i.room].concat(i.pt.room2 ? [p.rooms.find(r => r.id === i.pt.room2)].filter(Boolean) : [])}));
+    const dm = res.doors.filter(o => o.i.d != null);
+    if (dm.length) { res.doorMin = Math.min(...dm.map(o => o.i.d)); res.doorMax = Math.max(...dm.map(o => o.i.d)); res.doorAvg = dm.reduce((t, o) => t + o.i.d, 0) / dm.length; }
+    let zDoor = null;
+    if (p.mat.zRef === 'door' && dm.length) {
+      const ref = p.mat.refDoor, one = dm.find(o => o.i.pt.id === ref);
+      const rd = one ? one.i.d : ref === 'avg' ? res.doorAvg : ref === 'low' ? res.doorMax : res.doorMin;
+      zDoor = rd - (p.mat.doorLayer != null && p.mat.doorLayer !== '' ? +p.mat.doorLayer : p.mat.minLayer);
+      res.refD = rd; res.refName = one ? one.i.pt.label : ref === 'avg' ? 'Ø Türen' : ref === 'low' ? 'tiefste Tür' : 'höchste Tür';
+    }
+    res.zRef = zDoor != null ? 'door' : 'auto';
+    const zOf = items => zDoor != null ? zDoor : items.length ? Math.min(...items.map(i => i.adj)) - p.mat.minLayer : null;
     if (vals.length) {
       if (res.zMode === 'common') {
         res.z = manual ? +p.mat.manualZ : zOf(vals);
@@ -330,7 +364,7 @@
         res.z = linked.length ? (manual ? +p.mat.manualZ : zOf(linked)) : null;
         p.rooms.forEach(r => { if (!r.level) return;
           if (r.link) { if (res.z != null) res.zRooms[r.id] = res.z; }
-          else { const z = zOf(vals.filter(i => i.room === r)); if (z != null) res.zRooms[r.id] = z; } });
+          else { const its = vals.filter(i => i.room === r && !isDoor(i.pt)); const z = its.length ? Math.min(...its.map(i => i.adj)) - p.mat.minLayer : null; if (z != null) res.zRooms[r.id] = z; } });
       }
       res.zAuto = !manual;
     }
@@ -342,7 +376,7 @@
       }
     });
     p.rooms.forEach(r => {
-      const its = res.all.filter(i => i.room === r && i.pt.status !== 'excl');
+      const its = res.all.filter(i => i.room === r && i.pt.status !== 'excl' && !isDoor(i.pt));
       const meas = its.filter(i => i.d != null);
       const area = r.area != null && r.area !== '' ? +r.area : zoneArea(r);
       const o = {room: r, n: its.length, measured: meas.length, coverage: its.length ? meas.length / its.length : 0, area};
@@ -358,6 +392,10 @@
       }
       res.rooms.push(o);
     });
+    res.rooms.forEach(o => { const ds = res.all.filter(i => i.room === o.room && i.d != null && !isDoor(i.pt)).map(i => i.d).sort((a, b) => a - b);
+      if (ds.length) o.medD = ds.length % 2 ? ds[(ds.length - 1) / 2] : (ds[ds.length / 2 - 1] + ds[ds.length / 2]) / 2;
+      if (ds.length && res.zRooms[o.room.id] != null) { const z = res.zRooms[o.room.id] + (o.room.finish || 0); o.layerMin = ds[0] - z; o.layerMed = o.medD - z; } });
+    res.doors.forEach(o => { o.side = o.rooms.map(r => { const ro = res.rooms.find(x => x.room === r); return {r, med: ro && ro.medD, diff: ro && ro.medD != null && o.i.d != null ? o.i.d - ro.medD : null}; }); });
     const lv = res.rooms.filter(o => o.room.level && o.kg != null);
     res.kg = lv.reduce((s, o) => s + o.kg, 0);
     res.kgRes = res.kg * (1 + (p.mat.reserve || 0) / 100);
@@ -381,10 +419,10 @@
   /* ---------- Export / Import ---------- */
   function toCSV(p, an) {
     an = an || analyze(p);
-    const rows = [['id', 'nummer', 'raum', 'x_mm', 'y_mm', 'raster_mm', 'status', 'art', 'roh_mm', 'session', 'offset_mm', 'normalisiert_mm', 'schicht_mm', 'gemessen_am']];
+    const rows = [['id', 'nummer', 'raum', 'x_mm', 'y_mm', 'raster_mm', 'status', 'art', 'roh_mm', 'session', 'offset_mm', 'normalisiert_mm', 'schicht_mm', 'gemessen_am', 'raum2']];
     an.all.forEach(i => {
       const m = p.meas[i.pt.id], s = m ? session(p, m.ses) : null;
-      rows.push([i.pt.id, i.pt.label, i.room.code, i.pt.x, i.pt.y, cellOf(p, i.pt), i.pt.status, i.pt.kind, m ? m.raw : '', s ? s.name : '', s ? s.offset : '', i.d != null ? i.d : '', i.layer != null ? Math.round(i.layer * 10) / 10 : '', m ? new Date(m.upd).toISOString() : '']);
+      rows.push([i.pt.id, i.pt.label, i.room.code, i.pt.x, i.pt.y, cellOf(p, i.pt), i.pt.status, i.pt.kind, m ? m.raw : '', s ? s.name : '', s ? s.offset : '', i.d != null ? i.d : '', i.layer != null ? Math.round(i.layer * 10) / 10 : '', m ? new Date(m.upd).toISOString() : '', i.pt.room2 ? ((p.rooms.find(r => r.id === i.pt.room2) || {}).code || '') : '']);
     });
     return rows.map(r => r.map(c => /[;"\n]/.test(String(c)) ? '"' + String(c).replace(/"/g, '""') + '"' : c).join(';')).join('\n');
   }
@@ -423,7 +461,7 @@
   }
   function migrate(o) { if (!o.v) o.v = 1; /* künftige Versionen hier */ return o; }
 
-  const api = {FORMAT, VERSION, uid, pip, polyArea, bbox, inRoom, roomOf, zoneArea, TEMPLATE, newProject, recalibrate, mmPerPx, pxToMm,
+  const api = {FORMAT, VERSION, uid, pip, polyArea, bbox, inRoom, roomOf, zoneArea, distRoom, doorRooms, addDoor, isDoor, TEMPLATE, newProject, recalibrate, mmPerPx, pxToMm,
     gridCandidates, generateGrid, orderPoints, addPoint, parseInput, norm, neighborWarn, setMeasurement, clearMeasurement, setStatus, undo,
     nextOpen, firstInRoom, moveRoom, roomActive, finishRoom, roomSpacing, gridMode, cellOf, newSession, verifySession, analyze, estimate, toCSV, parseCSV, csvPlan, validateBackup, migrate, session};
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.KM = api;

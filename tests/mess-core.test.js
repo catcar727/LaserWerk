@@ -189,4 +189,25 @@ t('Ziel je Raum: eigene Höhe, verbundene Räume teilen sich eine', () => {
   assert.strictEqual(an.rooms.find(x => x.room.code === 'KU').z, 1040 - ml);
   assert.strictEqual(an.rooms.find(x => x.room.code === 'WA').z, 1000 - ml);
 });
+t('Türen: zwei Räume, nicht im Material, Zielhöhe an Tür', () => {
+  const p = KM.newProject('T'); p.grid.mode = 'room'; p.grid.perRoom = 10; KM.generateGrid(p);
+  const R = c => p.rooms.find(r => r.code === c), P = c => p.points.filter(x => x.room === R(c).id && x.kind === 'grid');
+  // Tür zwischen K1 (x 70..4003, y 55..4872) und WA (y ab 4983): Lücke bei y≈4925
+  const d = KM.addDoor(p, 2000, 4928); assert(d && d.kind === 'door' && d.label === 'T1');
+  const codes = [d.room, d.room2].map(id => p.rooms.find(r => r.id === id).code).sort();
+  assert.deepStrictEqual(codes, ['K1', 'WA']);
+  P('K1').slice(0, 3).forEach((x, i) => KM.setMeasurement(p, x.id, 1310 + i));
+  P('WA').slice(0, 3).forEach((x, i) => KM.setMeasurement(p, x.id, 1320 + i));
+  let an = KM.analyze(p); const kg0 = an.kg;
+  KM.setMeasurement(p, d.id, 1300);
+  an = KM.analyze(p);
+  assert.strictEqual(an.doors.length, 1); assert.strictEqual(an.doorMin, 1300);
+  assert.strictEqual(an.z, 1300 - p.mat.minLayer, 'Tür zählt als höchster Punkt');
+  assert.strictEqual(an.rooms.find(o => o.room.code === 'K1').n, P('K1').filter(x => x.status !== 'excl').length, 'Tür nicht in Raumzählung');
+  p.mat.zRef = 'door'; p.mat.doorLayer = 0; an = KM.analyze(p);
+  assert.strictEqual(an.z, 1300); assert.strictEqual(an.zRef, 'door');
+  const k1 = an.rooms.find(o => o.room.code === 'K1'); assert.strictEqual(k1.layerMin, 10);
+  assert(an.doors[0].side.find(x => x.r.code === 'WA').diff < 0, 'Tür höher als WA');
+  assert.strictEqual(KM.nextOpen(p, null) && KM.nextOpen(p, null).kind !== 'door', true);
+});
 console.log(n + ' Tests bestanden');

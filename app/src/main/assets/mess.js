@@ -75,6 +75,7 @@ const MS = (() => {
   function heatValues(an) {
     const p = S.p, out = [];
     an.all.forEach(i => {
+      if (isDoor(i.pt)) return;
       if (i.pt.status === 'excl' && !S.est) return;
       let d = i.pt.status === 'excl' ? null : i.d, est = false;
       if (d == null && S.est) { d = KM.estimate(p, i.pt, an); est = d != null; }
@@ -125,6 +126,41 @@ const MS = (() => {
       return `<div class="rowx"><div class="l">${esc(r.code)} · ${esc(r.name)}<small>${o && o.z != null ? 'Ziel ' + Math.round(o.z) + ' mm' + (o.maxLayer != null ? ' · max. Schicht ' + f1(o.maxLayer, 0) + ' mm' : '') : 'noch keine Werte'}</small></div><button class="chip ${r.link ? 'on' : ''}" data-zlink="${r.id}">${r.link ? 'verbunden' : 'eigene Höhe'}</button></div>`; }).join('');
     return h;
   }
+  /* Ein Raum einzeln: was muss hier gegossen oder abgeschliffen werden, um auf die gemeinsame Höhe zu kommen */
+  function roomCard(an, r) {
+    const p = S.p, o = an.rooms.find(x => x.room === r); if (!o) return '';
+    const ref = an.zRef === 'door' ? an.refName + ' ' + an.refD + ' mm' : an.zMode === 'room' && !r.link ? 'eigene Höhe dieses Raums' : 'höchster Punkt';
+    const ds = (an.doors || []).filter(x => x.rooms.includes(r) && x.i.d != null);
+    let h = `<div class="kroomcard"><div class="krh"><b>${esc(r.code)} · ${esc(r.name)}</b><span>${o.z != null ? 'Ziel ' + Math.round(o.z) + ' mm · ' + ref : 'noch kein Ziel'}</span></div>`;
+    if (!r.level) h += '<p class="muted ks">Dieser Raum wird nicht nivelliert (Einrichten → Räume).</p>';
+    else if (o.meanLayer != null) {
+      h += `<div class="kstats k3"><div><b>${f1(o.meanLayer, 0)}</b><small>mm Ø gießen</small></div><div><b>${f1(Math.max(0, o.layerMin), 0)}–${f1(o.maxLayer, 0)}</b><small>mm dünn–dick</small></div><div><b>${f1(o.kg, 0)}</b><small>kg${p.mat.bag ? ' · ' + Math.ceil(o.kg * (1 + (p.mat.reserve || 0) / 100) / p.mat.bag) + ' Säcke' : ''}</small></div></div>`;
+      if (o.cutCount) h += `<div class="kls warn">${o.cutCount} Stelle${o.cutCount > 1 ? 'n liegen' : ' liegt'} höher als das Ziel – bis ${f1(-o.cutMax, 0)} mm abschleifen oder Ziel anheben.</div>`;
+      h += `<p class="muted ks">Boden hier im Mittel ${Math.round(o.medD)} mm (${o.minD}–${o.maxD}). Damit liegt dieser Raum ${o.z != null ? Math.round(o.medD - o.z - (r.finish || 0)) + ' mm' : '–'} unter der Zielhöhe.</p>`;
+    }
+    if (ds.length) h += '<div class="fb-l">Türen dieses Raums</div>' + ds.map(x => `<div class="rowx kgo" data-gdoor="${x.i.pt.id}"><div class="l">${doorName(x.i.pt)}<small>${x.i.d} mm · ${x.i.layer != null ? (x.i.layer < 0 ? 'liegt ' + f1(-x.i.layer, 0) + ' mm über dem Ziel' : 'Schicht ' + f1(x.i.layer, 0) + ' mm') : '–'}</small></div><span class="kgoa">Karte ›</span></div>`).join('');
+    return h + '</div>';
+  }
+  /* Türdurchgänge: Übersicht, Vergleich mit den Räumen, Zielhöhe daran ausrichten */
+  function doorBlock(an) {
+    const p = S.p, dl = an.doors || [], dm = dl.filter(o => o.i.d != null), mt = p.mat;
+    let h = '';
+    if (!dl.length) return `<p class="muted ks">Türdurchgänge sind meist die ebensten Stellen – und genau dort muss der neue Boden später anschließen. Miss in jedem Durchgang einen Punkt mittig in der Laibung, dann kannst du die Zielhöhe daran ausrichten.</p><button class="btn wide solid" data-k="goDoors">Türen messen ›</button>`;
+    if (dm.length) h += `<div class="kstats"><div><b>${dm.length}/${dl.length}</b><small>Türen gemessen</small></div><div><b>${an.doorMax - an.doorMin}</b><small>mm Spanne (${an.doorMin}–${an.doorMax})</small></div></div>`;
+    h += dl.slice().sort((a, b) => +a.i.pt.label.slice(1) - +b.i.pt.label.slice(1)).map(o => { const pt = o.i.pt;
+      return `<div class="rowx kgo" data-gdoor="${pt.id}"><div class="l">${doorName(pt)}<small>${o.i.d != null ? o.side.filter(x => x.diff != null).map(x => esc(x.r.code) + ' Ø ' + Math.round(x.med) + ' (Tür ' + (x.diff <= 0 ? Math.abs(Math.round(x.diff)) + ' mm höher' : Math.round(x.diff) + ' mm tiefer') + ')').join(' · ') || 'Räume noch ohne Werte' : 'noch nicht gemessen'}</small></div><span class="kv">${o.i.d != null ? o.i.d : '–'}</span></div>`; }).join('');
+    const without = p.rooms.filter(r => r.level && !r.exclude && an.rooms.some(o => o.room === r && o.measured) && !dl.some(o => o.rooms.includes(r)));
+    if (without.length) h += `<p class="muted ks">Noch ohne Tür: ${without.map(r => esc(r.code)).join(', ')}.</p>`;
+    h += '<button class="btn wide" data-k="goDoors">Türen messen / ergänzen ›</button>';
+    h += `<div class="fb-l">Zielhöhe ausrichten an</div><div class="chips"><button class="chip ${mt.zRef === 'door' ? '' : 'on'}" data-zref="auto">Höchster Punkt</button><button class="chip ${mt.zRef === 'door' ? 'on' : ''}" data-zref="door"${dm.length ? '' : ' disabled'}>Türen</button></div>`;
+    if (mt.zRef === 'door' && dm.length) {
+      const rd = mt.refDoor || 'high';
+      h += `<div class="chips">${[['high', 'höchste Tür'], ['avg', 'Ø aller Türen'], ['low', 'tiefste Tür']].map(([k, t]) => `<button class="chip ${rd === k ? 'on' : ''}" data-rdoor="${k}">${t}</button>`).join('')}${dm.slice().sort((a, b) => +a.i.pt.label.slice(1) - +b.i.pt.label.slice(1)).map(o => `<button class="chip ${rd === o.i.pt.id ? 'on' : ''}" data-rdoor="${o.i.pt.id}">${esc(o.i.pt.label)}</button>`).join('')}</div>
+        <div class="f2"><div><label>Schicht an der Tür (mm)</label><input class="inp" data-mat="doorLayer" inputmode="decimal" value="${mt.doorLayer != null && mt.doorLayer !== '' ? mt.doorLayer : f1(mt.minLayer, 0)}"></div><div><label>Ergibt Zielabstand</label><div class="inp ro">${an.z != null ? Math.round(an.z) + ' mm' : '–'}</div></div></div>
+        <p class="muted ks">Ziel = ${esc(an.refName || '')} ${an.refD != null ? Math.round(an.refD) : ''} mm − ${f1(mt.doorLayer != null && mt.doorLayer !== '' ? +mt.doorLayer : mt.minLayer, 0)} mm. 0 = der neue Boden schließt bündig an die Tür an. Alles, was höher liegt als das Ziel, wird zum Abschleifen markiert. Manueller Zielabstand (unten) hat Vorrang.</p>`;
+    }
+    return h;
+  }
   function heatRange(hv, an) {
     if (S.hm === 'grind') return [0, Math.max(1, abV())];
     if (S.hm === 'height') return [0, Math.max(1, an.diff || 1)];
@@ -156,6 +192,8 @@ const MS = (() => {
         if (h.thick) s += `<rect x="${x + 25}" y="${y + 25}" width="${g - 50}" height="${g - 50}" fill="none" stroke="#e8b04b" stroke-width="40" pointer-events="none" clip-path="url(#cl-${h.i.room.id})"/>`;
       });
       p.rooms.forEach(r => r.zones.forEach(z => { s += `<polygon class="kzo" points="${z.poly.map(q => q.join(',')).join(' ')}"/>`; }));
+      (an.doors || []).forEach(o => { const pt = o.i.pt, v = o.i.d == null ? null : S.hm === 'height' ? an.maxD - o.i.d : o.i.layer != null ? Math.round(o.i.layer) : null;
+        s += `<g class="mdoor" data-hp="${pt.id}"><rect x="${pt.x - 170}" y="${pt.y - 170}" width="340" height="340" transform="rotate(45 ${pt.x} ${pt.y})"/><text x="${pt.x}" y="${pt.y + 62}">${v == null ? esc(pt.label) : v}</text></g>`; });
       if (an.highest) s += `<g class="mk hi"><circle cx="${an.highest.pt.x}" cy="${an.highest.pt.y}" r="150"/><text x="${an.highest.pt.x}" y="${an.highest.pt.y - 210}">▲ höchster</text></g>`;
       if (an.lowest) s += `<g class="mk lo"><circle cx="${an.lowest.pt.x}" cy="${an.lowest.pt.y}" r="150"/><text x="${an.lowest.pt.x}" y="${an.lowest.pt.y - 210}">▼ tiefster</text></g>`;
     }
@@ -411,8 +449,9 @@ const MS = (() => {
   const stayIn = () => S.p.settings.stayInRoom !== false;
   function nextIn(fromId) {
     const p = S.p, from = ptById(fromId);
+    if (S.door) { const l = doors(), i = l.indexOf(from), rot = l.slice(i + 1).concat(l.slice(0, i + 1)); return rot.find(x => x.status === 'open' && x !== from) || null; }
     if (!stayIn() || !from) return KM.nextOpen(p, fromId);
-    const list = p.points.filter(x => x.room === from.room && x.status !== 'excl');
+    const list = p.points.filter(x => x.room === from.room && x.status !== 'excl' && (!isDoor(x) || x === from));
     const i = list.indexOf(from), rot = list.slice(i + 1).concat(list.slice(0, i + 1));
     return rot.find(x => x.status === 'open' && x !== from) || null;
   }
@@ -423,16 +462,26 @@ const MS = (() => {
   }
   function curPoint() {
     const p = S.p; let c = p.pos.cur && ptById(p.pos.cur);
+    if (S.door) { if (c && isDoor(c)) { p.pos.room = c.room; return c; } return null; }
     if (c) { p.pos.room = c.room; return c; }
     if (!p.pos.room || !roomById(p.pos.room)) {
       c = KM.nextOpen(p, null);
       if (c) { p.pos.cur = c.id; p.pos.room = c.room; } else p.pos.room = p.roomOrder[0];
       return c;
     }
-    c = p.points.find(x => x.room === p.pos.room && x.status === 'open') || null;
+    c = p.points.find(x => x.room === p.pos.room && x.status === 'open' && !isDoor(x)) || null;
     p.pos.cur = c ? c.id : null; return c;
   }
   const autoNext = () => S.p.settings.auto !== false;
+  const isDoor = pt => pt && pt.kind === 'door';
+  const doors = () => S.p.points.filter(x => isDoor(x) && x.status !== 'excl');
+  const doorName = pt => { const a = roomById(pt.room), b = pt.room2 && roomById(pt.room2); return esc(pt.label) + ' · ' + (a ? esc(a.code) : '?') + (b ? ' ↔ ' + esc(b.code) : ''); };
+  function enterDoors(on) {
+    const p = S.p; S.door = on; S.addMode = false; S.overview = false; S.mvb = null; S.mvbRoom = null;
+    if (on) { const c = p.pos.cur && ptById(p.pos.cur); if (!isDoor(c)) { const f = doors().find(x => x.status === 'open'); p.pos.cur = f ? f.id : null; } }
+    else { const c = p.pos.cur && ptById(p.pos.cur); if (isDoor(c)) p.pos.cur = null; }
+    persist();
+  }
   const addMode = () => S.addMode != null ? S.addMode : KM.gridMode(S.p) === 'free';
   function laserWarn() {
     const p = S.p, ses = KM.session(p, p.curSession); let h = '';
@@ -465,7 +514,16 @@ const MS = (() => {
     p.walls.forEach(w => { s += `<line class="kwall" x1="${w.line[0][0]}" y1="${(w.line[0][1] + w.line[1][1]) / 2}" x2="${w.line[1][0]}" y2="${(w.line[0][1] + w.line[1][1]) / 2}"/>`; });
     const byId = {}; an.all.forEach(i => byId[i.pt.id] = i);
     p.points.forEach(pt => {
-      const R = ptR(pt), it = byId[pt.id], m = p.meas[pt.id], isCur = cur === pt.id;
+      const dr = isDoor(pt), R = dr ? 190 : ptR(pt), it = byId[pt.id], m = p.meas[pt.id], isCur = cur === pt.id;
+      if (S.door && !dr) { s += `<circle class="mghost" cx="${pt.x}" cy="${pt.y}" r="${R * 0.35}"${m && it && it.d != null && an.diff ? ` style="fill:${ramp((an.maxD - it.d) / an.diff)}"` : ''}/>`; return; }
+      if (dr) {
+        const d = it ? it.d : null, t = d == null ? null : an.diff ? (an.maxD - d) / an.diff : 0.5, show = S.door || !over;
+        let g = `<g class="mp md ${pt.status}${isCur ? ' now' : ''}" data-pt="${pt.id}">`;
+        if (isCur) g += `<rect class="halo" x="${pt.x - R * 1.5}" y="${pt.y - R * 1.5}" width="${R * 3}" height="${R * 3}" transform="rotate(45 ${pt.x} ${pt.y})"/>`;
+        g += `<rect class="c" x="${pt.x - R}" y="${pt.y - R}" width="${R * 2}" height="${R * 2}" transform="rotate(45 ${pt.x} ${pt.y})" stroke-width="${R * 0.12}"${m && t != null ? ` style="fill:${ramp(t)}"` : ''}/>`;
+        if (show) g += `<text${back(pt.x, pt.y)} x="${pt.x}" y="${pt.y + R * 0.27}" font-size="${R * (m ? 0.62 : 0.72)}" fill="${m && t != null && t > 0.55 ? '#000' : '#fff'}">${m ? (d != null ? d : m.raw) : esc(pt.label)}</text>`;
+        s += g + '</g>'; return;
+      }
       const no = String(+(pt.label.split('-')[1] || 0));
       let g = `<g class="mp ${pt.status}${S.selM && S.selM.has(pt.id) ? ' sel' : ''}${isCur && !S.selM ? ' now' : ''}${pt.room === p.pos.room ? '' : ' far'}" data-pt="${pt.id}">`;
       if (S.selM && S.selM.has(pt.id)) g += `<circle class="selr" cx="${pt.x}" cy="${pt.y}" r="${R * 1.3}"/>`;
@@ -494,7 +552,8 @@ const MS = (() => {
     const rm = an.all.filter(i => i.room === r && i.d != null && i.pt.status !== 'excl');
     const dRoom = rm.length > 1 ? Math.max(...rm.map(i => i.d)) - Math.min(...rm.map(i => i.d)) : null;
     /* Kartenausschnitt: Raum einpassen bei Raumwechsel, sonst Zoom des Nutzers behalten */
-    if (S.overview) S.mvb = viewBoxOf(p.rooms.flatMap(x => x.zones.map(z => z.poly)), 300);
+    if (S.door) { if (!S.mvb || S.mvbRoom !== 'door') { S.mvb = viewBoxOf(p.rooms.flatMap(x => x.zones.map(z => z.poly)), 300); S.mvbRoom = 'door'; } }
+    else if (S.overview) S.mvb = viewBoxOf(p.rooms.flatMap(x => x.zones.map(z => z.poly)), 300);
     else {
       /* bei mehrteiligen oder sehr langen Räumen auf die Teilfläche des aktuellen Punkts zoomen */
       const zi = pt && r.zones.length > 1 ? r.zones.findIndex(z => KM.pip([pt.x, pt.y], z.poly)) : -1, key = r.id + ':' + zi;
@@ -506,7 +565,7 @@ const MS = (() => {
         S.mvb = v; S.mvbRoom = key;
       }
     }
-    if (pt && !S.overview) { const v = S.mvb, mx = v[2] * 0.08, my = v[3] * 0.08, q = toV([pt.x, pt.y]);
+    if (pt && !S.overview && !S.door) { const v = S.mvb, mx = v[2] * 0.08, my = v[3] * 0.08, q = toV([pt.x, pt.y]);
       if (q[0] < v[0] + mx || q[0] > v[0] + v[2] - mx || q[1] < v[1] + my || q[1] > v[1] + v[3] - my) S.mvb = [q[0] - v[2] / 2, q[1] - v[3] / 2, v[2], v[3]]; }
     const m = pt ? p.meas[pt.id] : null, it = pt ? an.all.find(i => i.pt === pt) : null;
     let info = '';
@@ -514,14 +573,20 @@ const MS = (() => {
       if (pt.status === 'excl') info = m ? `ausgeschlossen · Wert ${m.raw} mm bleibt gespeichert` : 'nicht messbar · Wert eingeben holt ihn zurück';
       else if (r.exclude && m) info = `gemessen <b>${m.raw} mm</b> · Raum ist ausgeschlossen`;
       else if (m) info = `gemessen <b>${m.raw} mm</b>` + (it && it.d != null && an.maxD != null ? (it.d !== m.raw ? ' (norm. ' + it.d + ')' : '') + ' · ' + (an.maxD - it.d) + ' mm über tiefstem' : ' · wartet auf Kontrollpunkt') ;
-      else info = pt.status === 'skip' ? 'übersprungen' : 'offen' + (pt.kind !== 'grid' ? ' · ' + KIND[pt.kind] : '');
+      else info = pt.status === 'skip' ? 'übersprungen' : 'offen' + (isDoor(pt) ? ' · Türdurchgang, mittig in der Laibung messen' : pt.kind !== 'grid' ? ' · ' + (KIND[pt.kind] || pt.kind) : '');
+      if (isDoor(pt) && m && it && it.d != null) { const o = (an.doors || []).find(x => x.i.pt === pt); if (o) info += ' · ' + o.side.filter(x => x.diff != null).map(x => esc(x.r.code) + ' ' + (x.diff <= 0 ? Math.abs(Math.round(x.diff)) + ' mm höher' : Math.round(x.diff) + ' mm tiefer')).join(' · '); }
     }
     let entry;
-    if (pt) entry = `<div class="mrow"><div class="mlab"><b>${esc(pt.label)}</b><small>${info}</small></div>
+    if (pt) entry = `<div class="mrow"><div class="mlab"><b>${isDoor(pt) ? doorName(pt) : esc(pt.label)}</b><small>${info}</small></div>
         <div class="kval"><input id="mIn" class="kin" inputmode="none" readonly autocomplete="off" placeholder="${m ? m.raw : '––––'}"><span>mm</span></div></div>
       <div id="mMsg" class="kmsg"></div>
       <div class="kpad">${['1', '2', '3', '4', '5', '6', 'del', '7', '8', '9', '0'].map(k => `<button class="kk${k === 'del' ? ' del' : ''}" data-kp="${k}">${k === 'del' ? '⌫' : k}</button>`).join('')}<button class="kk ok" data-kp="ok">${m ? 'Ändern' : 'Speichern'} ›</button><button class="kk more" data-k="more" aria-label="Mehr">⋯</button></div>`;
-    else {
+    else if (S.door) {
+      const dl = doors(), dd = dl.filter(x => p.meas[x.id]).length;
+      entry = `<div class="mdone"><b>${dl.length ? (dd === dl.length ? '✓ Alle ' + dl.length + ' Türen gemessen' : dd + ' von ' + dl.length + ' Türen gemessen') : 'Noch keine Türen'}</b>
+        <small>Tippe mitten in einen Türdurchgang – dort wird eine Tür angelegt und du gibst den Wert ein. Am besten mittig in der Laibung messen, wo später der Boden anschließt.</small>
+        <div class="big-row"><button class="btn solid" data-k="doorMode">Fertig</button><button class="btn" data-k="toDoorAusw">Auswertung ›</button></div></div>`;
+    } else {
       const sk = p.points.filter(x => x.room === r.id && x.status === 'skip').length;
       const idx = p.roomOrder.indexOf(r.id), order = p.roomOrder.slice(idx + 1).concat(p.roomOrder.slice(0, idx));
       const nextR = order.map(roomById).find(x => x.measure !== false && p.points.some(q => q.room === x.id && q.status === 'open'));
@@ -530,14 +595,14 @@ const MS = (() => {
         <div class="big-row">${nextR ? `<button class="btn solid" data-gor="${nextR.id}">Weiter: ${esc(nextR.name)}</button>` : ''}${sk ? `<button class="btn" data-k="redoSkip">${sk} Übersprungene</button>` : ''}<button class="btn" data-k="ovw">Übersicht</button><button class="btn" data-k="more">⋯</button></div></div>`;
     }
     tabEl().innerHTML = `<div class="mfull">
-      <button class="mstat" data-k="ovw"><b>${S.overview ? 'Alle Räume' : esc(r.name) + (r.exclude ? ' (ausgeschlossen)' : '')}</b><span>${S.overview ? 'Raum antippen' : rd + '/' + rp.length + (dRoom != null ? ' · Δ ' + dRoom + ' mm' : '') + (an.diff != null ? ' · gesamt Δ ' + an.diff : '')}</span></button>
+      ${S.door ? `<button class="mstat" data-k="doorMode"><b>Türen</b><span>${doors().filter(x => p.meas[x.id]).length}/${doors().length} gemessen${an.doorMin != null ? ' · ' + an.doorMin + '–' + an.doorMax + ' mm (Spanne ' + (an.doorMax - an.doorMin) + ')' : ''}</span></button>` : `<button class="mstat" data-k="ovw"><b>${S.overview ? 'Alle Räume' : esc(r.name) + (r.exclude ? ' (ausgeschlossen)' : '')}</b><span>${S.overview ? 'Raum antippen' : rd + '/' + rp.length + (dRoom != null ? ' · Δ ' + dRoom + ' mm' : '') + (an.diff != null ? ' · gesamt Δ ' + an.diff : '')}</span></button>`}
       <div id="mLas">${laserWarn()}</div>
       <div class="mmap" id="mMap">${measSVG(S.mvb, an, pt ? pt.id : null)}
         <div class="mleg"><i style="background:linear-gradient(90deg,${VIR.join(',')})"></i><span>tief</span><span>hoch</span></div>
-        ${S.selM ? '<div class="mhint">Punkte antippen, die nicht mitzählen sollen</div>' : S.exM ? `<div class="mhint tap">${S.exA ? 'Gegenüberliegende Ecke antippen' : 'Bereich ausschließen: erste Ecke antippen'} · <button data-k="exCancel">Abbrechen</button></div>` : addMode() ? '<div class="mhint">Freie Stelle antippen = neuer Punkt</div>' : ''}
+        ${S.selM ? '<div class="mhint">Punkte antippen, die nicht mitzählen sollen</div>' : S.exM ? `<div class="mhint tap">${S.exA ? 'Gegenüberliegende Ecke antippen' : 'Bereich ausschließen: erste Ecke antippen'} · <button data-k="exCancel">Abbrechen</button></div>` : S.door ? '<div class="mhint">Türdurchgang antippen = neue Tür · ◆ antippen = messen</div>' : addMode() ? '<div class="mhint">Freie Stelle antippen = neuer Punkt</div>' : ''}
       </div>
-      ${S.back && !S.selM ? `<div class="mtools selbar kback"><span>Ausreißer prüfen</span><button class="mt" data-k="backAusw">‹ Zurück zur Auswertung</button></div>` : ''}
-      ${S.selM ? `<div class="mtools selbar"><span>${S.selM.size} gewählt</span><button class="mt on warm" data-k="selEx">Ausschließen</button><button class="mt" data-k="selIn">Aufnehmen</button><button class="mt" data-k="selCancel">Abbrechen</button></div>` : `<div class="mtools"><button class="mt${S.overview ? ' on' : ''}" data-k="ovw">${S.overview ? 'Zum Raum' : 'Übersicht'}</button><button class="mt${addMode() ? ' on warm' : ''}" data-k="addMode">＋ Punkt</button><button class="mt${autoNext() ? ' on' : ''}" data-k="auto">Auto ›</button><button class="mt" data-k="rot" aria-label="Karte drehen">⟳</button><button class="mt" data-k="undo" aria-label="Rückgängig">↶</button></div>`}
+      ${S.back && !S.selM ? `<div class="mtools selbar kback"><span>${S.door ? 'Tür prüfen' : 'Ausreißer prüfen'}</span><button class="mt" data-k="backAusw">‹ Zurück zur Auswertung</button></div>` : ''}
+      ${S.selM ? `<div class="mtools selbar"><span>${S.selM.size} gewählt</span><button class="mt on warm" data-k="selEx">Ausschließen</button><button class="mt" data-k="selIn">Aufnehmen</button><button class="mt" data-k="selCancel">Abbrechen</button></div>` : `<div class="mtools">${S.door ? '' : `<button class="mt${S.overview ? ' on' : ''}" data-k="ovw">${S.overview ? 'Zum Raum' : 'Übersicht'}</button><button class="mt${addMode() ? ' on warm' : ''}" data-k="addMode">＋ Punkt</button>`}<button class="mt${S.door ? ' on warm' : ''}" data-k="doorMode">${S.door ? '‹ Räume' : 'Türen'}</button><button class="mt${autoNext() ? ' on' : ''}" data-k="auto">Auto ›</button><button class="mt" data-k="rot" aria-label="Karte drehen">⟳</button><button class="mt" data-k="undo" aria-label="Rückgängig">↶</button></div>`}
       <div class="mentry">${entry}</div></div>`;
     padLayout();
     { const el = $('#mMap'), sv = el.querySelector('svg'); S.mvb = fitAspect(S.mvb, el); sv.setAttribute('viewBox', S.mvb.join(' ')); sv.setAttribute('preserveAspectRatio', 'none'); }
@@ -545,10 +610,10 @@ const MS = (() => {
   }
   function nearest(q) {
     const p = S.p, thr = Math.max(380, (S.mvb ? S.mvb[2] : 5000) / 9); let best = null, bd = thr;
-    p.points.forEach(pt => { const d = Math.hypot(pt.x - q[0], pt.y - q[1]); if (d < bd) { bd = d; best = pt; } });
+    p.points.forEach(pt => { if (S.door && !isDoor(pt)) return; const d = Math.hypot(pt.x - q[0], pt.y - q[1]); if (d < bd) { bd = d; best = pt; } });
     return best;
   }
-  function selectPt(pt, quiet) { const p = S.p; p.pos.cur = pt.id; p.pos.room = pt.room; S.overview = false; S.ret = null; persist(); if (!quiet) render(); }
+  function selectPt(pt, quiet) { const p = S.p; p.pos.cur = pt.id; p.pos.room = pt.room; S.overview = false; if (!isDoor(pt)) S.door = false; S.ret = null; persist(); if (!quiet) render(); }
   /* Rechteck-Bereich ausschließen: Punkte darin zählen nicht mehr mit (Werte bleiben gespeichert) */
   function exclRect(a, q) {
     const p = S.p, r = p.rooms.find(rr => rr.zones.some(z => KM.pip(a, z.poly)));
@@ -566,6 +631,12 @@ const MS = (() => {
   function measTap(q) {
     const p = S.p, n = nearest(q), r = KM.roomOf(p, q) || p.rooms.find(rr => rr.zones.some(z => KM.pip(q, z.poly)));
     if (S.selM) { if (n) { S.selM.has(n.id) ? S.selM.delete(n.id) : S.selM.add(n.id); render(); } return; }
+    if (S.door) {
+      if (n && Math.hypot(n.x - q[0], n.y - q[1]) < 700) return selectPt(n);
+      const d = KM.addDoor(p, q[0], q[1]);
+      if (!d) return toast('Hier ist kein Raum in der Nähe – bitte direkt in den Durchgang tippen');
+      persist(); toast(doorName(d).replace(/&[a-z]+;/g, '') + ' angelegt' + (d.room2 ? '' : ' (nur ein Raum erkannt)')); return selectPt(d);
+    }
     if (S.exM) {
       if (!p.rooms.some(rr => rr.zones.some(z => KM.pip(q, z.poly)))) return toast('Bitte innerhalb eines Raums tippen');
       if (!S.exA) { S.exA = [Math.round(q[0]), Math.round(q[1])]; return render(); }
@@ -597,7 +668,8 @@ const MS = (() => {
       if (m) h += b('clearVal', 'Wert löschen', 'Der Punkt wird wieder offen');
       if (pt.status === 'excl') h += b('reopenPt', 'Wieder aufnehmen', 'Hindernis ist weg');
       else h += b('skip', 'Überspringen', 'Kommt am Ende des Raums nochmal') + (m ? b('nope', 'Nicht werten', 'Wert bleibt gespeichert, zählt aber nicht mit') : b('nope', 'Nicht messbar', 'Möbel, Kessel, Stufe …'));
-      if (pt.kind !== 'grid' && !m) h += b('delPt', 'Punkt entfernen', 'Selbst gesetzten Punkt löschen');
+      if (isDoor(pt)) h += b('delPt', 'Tür entfernen', 'Falsch gesetzt oder doppelt');
+      else if (pt.kind !== 'grid' && !m) h += b('delPt', 'Punkt entfernen', 'Selbst gesetzten Punkt löschen');
       h += b('details', 'Details & Verlauf', 'Position, Art, verschieben, Kontrollpunkt');
     }
     h += `<div class="fb-l">${esc(r ? r.name : 'Raum')}</div>` + b('selMode', 'Punkte ausschließen', 'Absatz, Podest: Punkte einzeln antippen, dann bestätigen') + b('exRoom', r && r.exclude ? 'Raum wieder werten' : 'Ganzen Raum ausschließen', r && r.exclude ? 'Messwerte zählen wieder mit' : 'Messwerte bleiben, zählen aber nicht mit') + b('roomDone', 'Raum fertig', 'Offene Punkte hier auslassen') + b('moveLaser', 'Laser versetzen', 'Assistent mit Kontrollpunkt') + b('roomPick', 'Raumliste', 'Alle Räume mit Fortschritt');
@@ -697,7 +769,8 @@ const MS = (() => {
       <div class="rowx"><div class="l">▼ Tiefster Bodenpunkt<small>${esc(an.lowest.pt.label)} · ${esc(an.lowest.room.name)}</small></div><span>${an.maxD} mm</span></div>`;
     const hv = heatValues(an);
     h += sec('Heatmap', '', `<div class="chips"><button class="chip ${S.hm === 'height' ? 'on' : ''}" data-hm="height">Bodenhöhe</button><button class="chip ${S.hm === 'layer' ? 'on' : ''}" data-hm="layer">Schichtdicke</button><button class="chip ${S.est ? 'on' : ''}" data-k="est">Lücken schätzen</button><button class="chip ${S.hm === 'grind' ? 'on' : ''}" data-hm="grind">Abtrag</button><button class="chip" data-k="toPdf">PDF ›</button></div>
-      <div class="kmapw heat" id="kHeat">${mapSVG({heat: true, an, hv, noImg: true})}</div><div id="kHtip" class="muted ks">Feld antippen für Details.</div>${legend(hv, an)}`);
+      <div class="chips kroomc"><button class="chip ${S.hRoom ? '' : 'on'}" data-hroom="">Alle Räume</button>${p.rooms.filter(r => !r.exclude && an.rooms.some(o => o.room === r && o.measured)).map(r => `<button class="chip ${S.hRoom === r.id ? 'on' : ''}" data-hroom="${r.id}">${esc(r.code)}</button>`).join('')}</div>
+      <div class="kmapw heat" id="kHeat">${mapSVG(Object.assign({heat: true, an, hv, noImg: true}, S.hRoom && roomById(S.hRoom) ? {room: S.hRoom, focus: true} : {}))}</div>${S.hRoom && roomById(S.hRoom) ? roomCard(an, roomById(S.hRoom)) : ''}<div id="kHtip" class="muted ks">Feld antippen für Details.</div>${legend(hv, an)}`);
     { const ol = outliers(an), ms = an.all.filter(i => i.d != null && !i.room.exclude);
       const sorted = ms.map(i => i.d).sort((a, b) => a - b), q = f => sorted[Math.min(sorted.length - 1, Math.max(0, Math.round(f * (sorted.length - 1))))];
       const core = sorted.length >= 10 ? q(0.95) - q(0.05) : null;
@@ -716,8 +789,9 @@ const MS = (() => {
         ${g.maxNow > p.mat.maxLayer && g.maxNew <= p.mat.maxLayer ? '<div class="kls ok">Mit diesem Abtrag passt die Schicht in die Maximalschicht deines Produkts.</div>' : ''}
         <button class="btn wide" data-hm="grind">Auf der Karte zeigen</button>
         <div class="fb-l">Die höchsten Punkte</div>` + hi.map((i, k) => { const ab = an.minD != null ? i.d - an.minD : 0; return `<div class="rowx kw" data-pt="${i.pt.id}"><div class="l">${k + 1}. ${esc(i.pt.label)} · ${esc(i.room.name)}<small>${i.d - an.minD === 0 ? 'höchster Punkt' : ab + ' mm unter dem höchsten'} · ${an.maxD - i.d} mm über dem tiefsten</small></div><span>${i.d} mm</span></div>`; }).join('')); }
+    h += `<div id="kDoors"></div>` + sec('Türdurchgänge', (an.doors || []).length ? (an.doors.filter(o => o.i.d != null).length + '/' + an.doors.length) : 'noch keine', doorBlock(an));
     h += sec('Zielhöhe: gemeinsam oder je Raum', '', zBlock(an));
-    h += sec('Je Raum', '', an.rooms.filter(o => o.n).map(o => `<div class="rowx"><div class="l">${esc(o.room.code)} · ${esc(o.room.name)}<small>${o.measured}/${o.n} gemessen${o.minD != null ? ' · ' + o.minD + '–' + o.maxD + ' mm (Δ ' + (o.maxD - o.minD) + ')' : ''}${o.meanLayer != null ? ' · Ø Schicht ' + f1(o.meanLayer, 1) + ' mm · max. ' + f1(o.maxLayer, 0) + ' mm' : ''}${o.room.level ? '' : ' · nicht nivelliert'}${o.room.exclude ? ' · ausgeschlossen' : ''}</small>${o.cutCount || o.thickCount ? `<small class="kwarn">${[o.cutCount ? o.cutCount + '× Abtrag' : '', o.thickCount ? o.thickCount + '× zu dick' : ''].filter(Boolean).join(' · ')}</small>` : ''}</div></div>`).join(''));
+    h += sec('Je Raum', 'antippen = einzeln', an.rooms.filter(o => o.n).map(o => `<div class="rowx kgo" data-hroom="${o.room.id}" data-scroll="1"><div class="l">${esc(o.room.code)} · ${esc(o.room.name)}<small>${o.layerMin != null && o.room.level ? 'gießen ' + f1(Math.max(0, o.layerMin), 0) + '–' + f1(o.maxLayer, 0) + ' mm · ' : ''}${o.measured}/${o.n} gemessen${o.minD != null ? ' · ' + o.minD + '–' + o.maxD + ' mm (Δ ' + (o.maxD - o.minD) + ')' : ''}${o.meanLayer != null ? ' · Ø Schicht ' + f1(o.meanLayer, 1) + ' mm · max. ' + f1(o.maxLayer, 0) + ' mm' : ''}${o.room.level ? '' : ' · nicht nivelliert'}${o.room.exclude ? ' · ausgeschlossen' : ''}</small>${o.cutCount || o.thickCount ? `<small class="kwarn">${[o.cutCount ? o.cutCount + '× Abtrag' : '', o.thickCount ? o.thickCount + '× zu dick' : ''].filter(Boolean).join(' · ')}</small>` : ''}</div></div>`).join(''));
     h += sec('Ziel & Schicht', '', `<div class="f2"><div><label>Mindestschicht (mm)</label><input class="inp" data-mat="minLayer" inputmode="decimal" value="${f1(p.mat.minLayer, 1)}"></div><div><label>Max. Schicht Produkt (mm)</label><input class="inp" data-mat="maxLayer" inputmode="decimal" value="${f1(p.mat.maxLayer, 1)}"></div></div>
       <label class="muted" style="font-size:11.5px;display:block;margin-top:12px">Manueller Zielabstand zur Laserlinie (mm, leer = automatisch)</label><input class="inp" data-mat="manualZ" inputmode="numeric" value="${p.mat.manualZ != null ? p.mat.manualZ : ''}" placeholder="automatisch: ${an.minD != null ? an.minD - p.mat.minLayer : ''}">
       <p class="muted ks">${an.zMode === 'room' ? 'Bei „Ziel je Raum“ gilt der manuelle Wert für die verbundenen Räume. ' : ''}z = höchster Punkt − Mindestschicht. Mindest- und Maximalschicht hängen vom Produkt ab. Gefälle zu Abläufen, Treppen- und Türanschlüsse sowie Bewegungsfugen gesondert beachten. Räume mit Sollgefälle unter Plan → Räume aus der Nivellierung nehmen.</p>`);
@@ -726,6 +800,8 @@ const MS = (() => {
     tabEl().innerHTML = h;
     bindMap($('#kHeat'), (q, t) => {
       const el = t && t.closest && t.closest('[data-hp]'); if (!el) return;
+      const dd = (an.doors || []).find(o => o.i.pt.id === el.dataset.hp);
+      if (dd) { $('#kHtip').innerHTML = `<b style="color:var(--tx);font-weight:500">${doorName(dd.i.pt)}</b> · ${dd.i.d != null ? dd.i.d + ' mm' + (dd.i.layer != null ? ' · ' + (dd.i.layer < 0 ? f1(-dd.i.layer, 0) + ' mm über Ziel' : 'Schicht ' + f1(dd.i.layer, 0) + ' mm') : '') : 'nicht gemessen'} <button class="btn" data-gdoor="${dd.i.pt.id}">Öffnen</button>`; return; }
       const x = hv.find(v => v.i.pt.id === el.dataset.hp); if (!x) return;
       $('#kHtip').innerHTML = `<b style="color:var(--tx);font-weight:500">${esc(x.i.pt.label)}</b> · ${esc(x.i.room.name)} · ${x.d != null ? (x.est ? '≈ ' + Math.round(x.d) + ' mm geschätzt' : x.d + ' mm') : 'nicht gemessen'}${S.hm === 'grind' ? (x.v != null ? ' · <b style="color:var(--warm)">' + f1(x.v, 0) + ' mm abtragen</b>' : x.d != null ? ' · bleibt' : '') : ''}${x.v != null && S.hm !== 'grind' ? ' · ' + (S.hm === 'height' ? Math.round(x.v) + ' mm über tiefstem' : 'Schicht ' + f1(x.v, 0) + ' mm' + (x.cut ? ' (Abtrag)' : '')) : ''} <button class="btn" data-k="openPt" data-id="${x.i.pt.id}">Öffnen</button>`;
     });
@@ -932,7 +1008,9 @@ const MS = (() => {
     an.rooms.forEach(o => L.push(`| ${o.room.code} ${o.room.name}${o.room.level ? '' : ' (ausgenommen)'} | ${f1(o.area, 2)} | ${o.measured}/${o.n} | ${o.minD != null ? o.minD + '–' + o.maxD : '–'} | ${o.meanLayer != null ? f1(o.meanLayer, 1) : '–'} | ${o.maxLayer != null ? f1(o.maxLayer, 0) : '–'} | ${o.cutCount || 0} | ${o.kg != null ? f1(o.kg, 0) : '–'} |`));
     L.push('', '## Material', `- Produkt: ${p.mat.product || '–'} · Verbrauch ${f1(p.mat.cons, 2)} kg/m²/mm · Sack ${p.mat.bag} kg · Reserve ${p.mat.reserve} %`,
       `- Masse ${f1(an.kg, 0)} kg, mit Reserve ${f1(an.kgRes, 0)} kg → ${an.bags} Säcke${p.mat.price ? ', ca. ' + f1(an.cost, 2) + ' €' : ''}${an.final ? '' : ' (vorläufig)'}`, '',
-      '## Laser-Sessions'); p.sessions.forEach(s => L.push(`- ${s.name}: ${s.ref ? 'Referenz' : s.verified ? 'Offset ' + s.offset + ' mm' : 'ungeprüft'}`));
+      '## Türdurchgänge'); { const dl = an.doors || []; if (!dl.length) L.push('- keine gemessen'); else { L.push(`- Zielhöhe ausgerichtet an: ${an.zRef === 'door' ? an.refName + ' (' + Math.round(an.refD) + ' mm) − Schicht an der Tür' : 'höchstem Punkt'}`, '| Tür | Räume | d (mm) | Schicht mm | Vergleich zu den Räumen (Median) |', '|---|---|---:|---:|---|');
+      dl.forEach(o => L.push(`| ${o.i.pt.label} | ${o.rooms.map(r => r.code).join(' ↔ ')} | ${o.i.d != null ? o.i.d : '–'} | ${o.i.layer != null ? f1(o.i.layer, 0) : '–'} | ${o.side.filter(x => x.diff != null).map(x => x.r.code + ' ' + Math.round(x.med) + ' (Tür ' + (x.diff <= 0 ? Math.abs(Math.round(x.diff)) + ' höher' : Math.round(x.diff) + ' tiefer') + ')').join(', ')} |`)); } }
+    L.push('', '## Laser-Sessions'); p.sessions.forEach(s => L.push(`- ${s.name}: ${s.ref ? 'Referenz' : s.verified ? 'Offset ' + s.offset + ' mm' : 'ungeprüft'}`));
     L.push('', '## Räume (Polygone in mm)'); p.rooms.forEach(r => L.push(`- ${r.code}: ` + r.zones.map(z => z.n + ' ' + JSON.stringify(z.poly)).join(' · ') + ((r.excl || []).length ? ' · Ausschlüsse ' + JSON.stringify(r.excl.map(e => e.poly)) : '')));
     { const ol = outliers(an); L.push('', '## Auffällige Werte (Abweichung ≥ 15 mm vom Median der Nachbarn im selben Raum)'); if (!ol.length) L.push('- keine'); ol.slice(0, 20).forEach(o => L.push(`- ${o.i.pt.label} (${o.i.room.name}): ${o.i.d} mm, Nachbarn ≈ ${Math.round(o.med)} mm, Abweichung ${o.dev > 0 ? '+' : ''}${Math.round(o.dev)} mm`)); }
     L.push('', '## Hinweise für die Auswertung', '- Ungemessene Punkte nicht als 0 behandeln. Interpolation nur innerhalb eines Raums, nicht durch Wände.',
@@ -990,7 +1068,7 @@ const MS = (() => {
   }
   /* Auffällige Werte: weichen deutlich vom Median ihrer Nachbarn im selben Raum ab */
   function outliers(an, lim) {
-    const p = S.p, ms = an.all.filter(i => i.d != null && !i.room.exclude); lim = lim || 15;
+    const p = S.p, ms = an.all.filter(i => i.d != null && !i.room.exclude && !isDoor(i.pt)); lim = lim || 15;
     const out = [];
     ms.forEach(i => {
       const g = KM.cellOf(p, i.pt) * 1.7;
@@ -1274,6 +1352,10 @@ const MS = (() => {
     const fr = t.closest('[data-froom]'); if (fr) { S.froom = fr.dataset.froom; return render(); }
     const kw = t.closest('.kw[data-pt]'); if (kw) return pointSheet(kw.dataset.pt);
     const go = t.closest('[data-gopt]'); if (go) { S.back = {tab: S.tab, y: $('#v-mess').scrollTop}; goMeasure(go.dataset.gopt, true); return; }
+    const hr = t.closest('[data-hroom]'); if (hr) { S.hRoom = hr.dataset.hroom || null; if (S.hRoom && S.hm === 'height') S.hm = 'layer'; const r = S.hRoom && roomById(S.hRoom); S.vb = r ? roomBoxOld(r) : null; const y = $('#v-mess').scrollTop; render(); if (hr.dataset.scroll) { const e = $('#kHeat'); if (e) e.scrollIntoView({block: 'start'}); } else $('#v-mess').scrollTop = y; return; }
+    const gd = t.closest('[data-gdoor]'); if (gd) { S.back = {tab: S.tab, y: $('#v-mess').scrollTop}; enterDoors(true); S.p.pos.cur = gd.dataset.gdoor; S.tab = 'mess'; return render(); }
+    const zr2 = t.closest('[data-zref]'); if (zr2) { if (zr2.disabled) return; p.mat.zRef = zr2.dataset.zref; persist(); const y = $('#v-mess').scrollTop; render(); $('#v-mess').scrollTop = y; return; }
+    const rdo = t.closest('[data-rdoor]'); if (rdo) { p.mat.refDoor = rdo.dataset.rdoor; persist(); const y = $('#v-mess').scrollTop; render(); $('#v-mess').scrollTop = y; return; }
     const zm = t.closest('[data-zm]'); if (zm) { p.mat.zMode = zm.dataset.zm; persist(); const y = $('#v-mess').scrollTop; render(); $('#v-mess').scrollTop = y; return; }
     const zl = t.closest('[data-zlink]'); if (zl) { const r = roomById(zl.dataset.zlink); r.link = !r.link; persist(); const y = $('#v-mess').scrollTop; render(); $('#v-mess').scrollTop = y; return; }
     const tp = t.closest('[data-ptpl]'); if (tp) { const x = TPL[+tp.dataset.ptpl]; Object.assign(p.mat, {product: x.n, cons: x.cons, minLayer: x.minLayer, maxLayer: x.maxLayer, bag: x.bag}); persist(); toast(x.n + ' übernommen'); const y = $('#v-mess').scrollTop; render(); $('#v-mess').scrollTop = y; return; }
@@ -1336,10 +1418,13 @@ const MS = (() => {
       case 'exRoom': { const r = roomById(p.pos.room); if (r) { r.exclude = !r.exclude; persist(); toast(r.name + (r.exclude ? ' zählt nicht mehr mit' : ' zählt wieder mit')); } return render(); }
       case 'ovw': S.overview = !S.overview; if (!S.overview) S.mvb = null; return render();
       case 'addMode': S.addMode = !addMode(); return render();
+      case 'doorMode': enterDoors(!S.door); S.tab = 'mess'; return render();
+      case 'toDoorAusw': S.door = false; S.tab = 'ausw'; render(); { const e = $('#kDoors'); if (e) e.scrollIntoView({block: 'start'}); } return;
+      case 'goDoors': enterDoors(true); S.tab = 'mess'; return render();
       case 'auto': p.settings.auto = !autoNext(); persist(); return render();
       case 'clearVal': { const pt = curPoint(); if (pt && p.meas[pt.id]) { KM.clearMeasurement(p, pt.id); if (!persist()) toast('Speichern fehlgeschlagen'); } return render(); }
       case 'reopenPt': { const pt = curPoint(); if (pt) { reactivate(pt.id); persist(); } return render(); }
-      case 'delPt': { const pt = curPoint(); if (pt && pt.kind !== 'grid' && !p.meas[pt.id]) { p.points = p.points.filter(x => x !== pt); p.pos.cur = null; KM.orderPoints(p); persist(); } return render(); }
+      case 'delPt': { const pt = curPoint(); if (pt && isDoor(pt) && p.meas[pt.id] && !confirm('Tür ' + pt.label + ' mit Messwert entfernen?')) return; if (pt && isDoor(pt)) delete p.meas[pt.id]; if (pt && pt.kind !== 'grid' && !p.meas[pt.id]) { p.points = p.points.filter(x => x !== pt); p.pos.cur = null; KM.orderPoints(p); persist(); } return render(); }
       case 'details': { const pt = curPoint(); if (pt) pointSheet(pt.id); return; }
       case 'redoSkip': { p.points.forEach(x => { if (x.room === p.pos.room && x.status === 'skip') KM.setStatus(p, x.id, 'open'); }); p.pos.cur = null; persist(); return render(); }
       case 'roomPick': {
@@ -1369,7 +1454,7 @@ const MS = (() => {
         return render();
       }
       case 'openPt': return pointSheet(k.dataset.id);
-      case 'backAusw': { const b = S.back; S.back = null; S.tab = b ? b.tab : 'ausw'; render(); if (b) $('#v-mess').scrollTop = b.y; return; }
+      case 'backAusw': { const b = S.back; S.back = null; S.door = false; S.mvb = null; S.tab = b ? b.tab : 'ausw'; render(); if (b) $('#v-mess').scrollTop = b.y; return; }
       case 'pdfAb': S.pdfAb = S.pdfAb === false; return render();
       case 'ai': return shareAll();
       case 'pdfSave': return pdfOut('save');
