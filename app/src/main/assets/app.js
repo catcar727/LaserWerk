@@ -4,7 +4,7 @@
 const N = window.N || null;
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const esc = t => String(t == null ? '' : t).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
-const VER = N ? N.version() : '3.3';
+const VER = N ? N.version() : '3.4';
 const APP = 'LaserWerk', UPD_REPO = 'catcar727/laserwerk';
 const UPD_URL = 'https://raw.githubusercontent.com/' + UPD_REPO + '/main/latest.json';
 const LS = {
@@ -625,18 +625,20 @@ let tool = 'level', oriOk = false, lvSrc = 'phone';
 const lvCal = Object.assign({fx: 0, fy: 0, e: 0, lx: 0, ly: 0}, LS.get('lvCal', {}));
 /* Wasserwaage 3.3: rechnet mit dem Schwerkraftvektor statt mit Euler-Winkeln.
    Euler-Winkel (beta/gamma) springen, sobald das Handy hochkant oder quer steht – der Vektor nicht. */
-const LV = {g: null, t: 0, mode: 'flat', hist: [], shown: {}, steady: false};
+const LV = {g: null, t: 0, mode: 'flat', hist: [], shown: {}, steady: false, src: 0, force: LS.get('lvForce', 'auto')};
 function lvMode(x, y, z) {
-  const ax = Math.abs(x), ay = Math.abs(y), az = Math.abs(z), m = LV.mode;
-  /* Hysterese: Modus wechselt erst, wenn die neue Achse klar dominiert */
-  if (m === 'flat') { if (az < 0.6) return ax > ay ? 'land' : 'port'; return 'flat'; }
-  if (az > 0.8) return 'flat';
-  if (m === 'port' && ax > ay * 1.35) return 'land';
-  if (m === 'land' && ay > ax * 1.35) return 'port';
-  return m;
+  const ax = Math.abs(x), ay = Math.abs(y), m = LV.mode, edge = () => (m === 'land' || m === 'port') && Math.abs(ax - ay) < 0.25 ? m : ax > ay ? 'land' : 'port';
+  if (LV.force === 'flat') return 'flat';
+  if (LV.force === 'edge') return edge();
+  /* Neigung gegenüber flach: unter 40° = flach, über 55° = Kante, dazwischen bleibt die bisherige Lage (Hysterese) */
+  const phi = Math.acos(Math.min(1, Math.abs(z))) * 180 / Math.PI;
+  if (phi < 40) return 'flat';
+  if (phi > 55) return edge();
+  return m === 'flat' ? 'flat' : edge();
 }
-window.onGrav = (x, y, z) => {
-  const n = Math.hypot(x, y, z); if (!(n > 3)) return; x /= n; y /= n; z /= n; oriOk = true;
+window.onGrav = (x, y, z, src) => {
+  if (![x, y, z].every(Number.isFinite)) return;
+  const n = Math.hypot(x, y, z); if (!(n > 3)) return; x /= n; y /= n; z /= n; oriOk = true; LV.src = src;
   /* Median der letzten 9 Werte schluckt einzelne Ausreißer (Stöße, Vibration) */
   LV.raw = (LV.raw || []).concat([[x, y, z]]).slice(-9);
   const med = i => { const v = LV.raw.map(r => r[i]).sort((p, q) => p - q); return v[v.length >> 1]; };
@@ -646,6 +648,7 @@ window.onGrav = (x, y, z) => {
   /* Bewegungsabhängige Glättung: ruhig = stark geglättet (präzise), Bewegung = schnell folgen */
   const d = Math.hypot(x - LV.g[0], y - LV.g[1], z - LV.g[2]), tau = d > 0.03 ? 0.08 : d > 0.01 ? 0.25 : 0.6, a = 1 - Math.exp(-dt / tau);
   LV.g = LV.g.map((v, i) => v + ([x, y, z][i] - v) * a);
+  if (!LV.g.every(Number.isFinite)) LV.g = [x, y, z];
   LV.hist.push(d); if (LV.hist.length > 20) LV.hist.shift();
   LV.steady = LV.hist.length > 12 && LV.hist.reduce((t, v) => t + v, 0) / LV.hist.length < 0.004;
   LV.mode = lvMode(...LV.g);
@@ -655,7 +658,7 @@ window.onGrav = (x, y, z) => {
 window.addEventListener('devicemotion', e => { if (N && N.hasGrav) return; const g = e.accelerationIncludingGravity; if (g && g.x != null) onGrav(g.x, g.y, g.z); });
 function lvAngles() {
   const [x, y, z] = LV.g || [0, 0, 1], R = 180 / Math.PI;
-  if (LV.mode === 'flat') return {mode: 'flat', ax: Math.atan2(x, z) * R - lvCal.fx, ay: Math.atan2(y, z) * R - lvCal.fy};
+  if (LV.mode === 'flat') { const zz = Math.abs(z) || 1e-6; return {mode: 'flat', ax: Math.atan2(x, zz) * R - lvCal.fx, ay: Math.atan2(y, zz) * R - lvCal.fy}; }
   const th = Math.atan2(x, y) * R, rot = Math.round(th / 90) * 90;
   return {mode: LV.mode, rot: ((rot % 360) + 360) % 360, e: th - rot - lvCal.e, lean: Math.atan2(z, Math.hypot(x, y)) * R};
 }
@@ -671,12 +674,14 @@ function renderTools() {
     h = `<div class="chips" id="lvSrc" style="justify-content:center;margin:4px 0 6px"><button class="chip ${lvSrc === 'phone' ? 'on' : ''}" data-src="phone">Handy</button><button class="chip ${lvSrc === 'laser' ? 'on' : ''}" data-src="laser">Laser${conn === 'on' ? '' : ' (nicht verbunden)'}</button></div>
       <div class="lvbox" id="lvBox">
         <div class="lvflat" id="lvFlat"><div class="lvl" id="lvl"><div class="c"></div><div class="b" id="lvB"></div></div>
-          <div class="lvlnum"><div id="lvX">0,0°<small>links/rechts</small></div><div id="lvY">0,0°<small>vorne/hinten</small></div></div></div>
+          <div class="lvlnum"><div id="lvY">0,0°<small>lange Seite</small></div><div id="lvX">0,0°<small>kurze Seite</small></div></div></div>
         <div class="lvedge" id="lvEdge" hidden><div class="lvrot" id="lvRot">
           <div class="lvtube" id="lvTube"><i class="m l"></i><i class="m r"></i><b id="lvTB"></b></div>
           <div class="lvbig" id="lvBig">0,0°</div><div class="lvsub" id="lvSub">0,00 % · 0,0 mm/m</div><div class="lvlean" id="lvLean"></div></div></div>
       </div>
       <div class="muted lvhint" id="lvHint">Flach hinlegen = Libelle · an eine Kante halten (hoch oder quer) = Balken</div>
+      <div class="chips lvforce">${[['auto', 'Lage automatisch'], ['flat', 'Immer flach'], ['edge', 'Immer Kante']].map(([k, t]) => `<button class="chip ${LV.force === k ? 'on' : ''}" data-lvf="${k}">${t}</button>`).join('')}</div>
+      <div class="lvdiag" id="lvDiag"></div>
       <div class="big-row"><button class="btn" data-tl="cal">Nullpunkt setzen</button><button class="btn" data-tl="calReset">Zurücksetzen</button></div>
       <p class="muted" style="font-size:12.5px;line-height:1.5">Die Anzeige erkennt selbst, ob das Handy flach liegt, hochkant oder quer steht, und dreht sich mit. „ruhig“ heißt: Der Wert steht. Nullpunkt gilt je Lage (flach bzw. Kante). Genauer als jeder Nullpunkt: einmal messen, Handy um 180° drehen, nochmal messen – der Mittelwert ist die wahre Neigung.</p>
       ${lvSrc === 'laser' ? '<p class="muted" style="font-size:12.5px;line-height:1.5">Quelle Laser: Der Laser meldet seine eigene Neigung. Stell ihn auf eine Fläche, um sie zu prüfen – z. B. ein Brett oder eine Fensterbank.</p>' : oriOk || !N ? '' : '<p class="tagw" style="font-size:12.5px">Warte auf den Lagesensor …</p>'}`;
@@ -716,6 +721,7 @@ function drawLevel() {
   $('#lvFlat').hidden = !flat; $('#lvEdge').hidden = flat;
   const st = LV.steady || useL;
   $('#lvHint').innerHTML = (st ? '<b class="tagok">● ruhig</b> · ' : '<span class="muted">● bewegt</span> · ') + (flat ? 'flach – Libelle' : A.mode === 'land' ? 'quer an der Kante' : 'hochkant an der Kante');
+  if (LV.g && $('#lvDiag')) $('#lvDiag').textContent = 'Sensor ' + (LV.src ? 'Schwerkraft' : N ? 'Beschleunigung' : 'Browser') + ' · x ' + LV.g[0].toFixed(3) + ' · y ' + LV.g[1].toFixed(3) + ' · z ' + LV.g[2].toFixed(3) + ' · ' + (useL ? 'Laser' : LV.mode);
   if (flat) {
     const x = lvShow('fx', A.ax, 0.1), y = lvShow('fy', A.ay, 0.1);
     const cx = Math.max(-1, Math.min(1, A.ax / 8)) * 95, cy = Math.max(-1, Math.min(1, A.ay / 8)) * 95;
@@ -761,6 +767,7 @@ $('#toolTabs').addEventListener('click', e => { const c = e.target.closest('[dat
 $('#toolBody').addEventListener('click', e => {
   const t = e.target, l = t.closest('[data-tl]');
   const sr = t.closest('[data-src]'); if (sr) { lvSrc = sr.dataset.src; return renderTools(); }
+  const lf = t.closest('[data-lvf]'); if (lf) { LV.force = lf.dataset.lvf; LS.set('lvForce', LV.force); LV.shown = {}; if (LV.g) LV.mode = lvMode(...LV.g); return renderTools(); }
   const ns = t.closest('[data-ns]'); if (ns) { const n = notes.find(x => x.d == ns.dataset.ns); if (n) N ? N.share('Notiz', n.t) : toast(n.t); return; }
   const nd = t.closest('[data-nd]'); if (nd) { notes = notes.filter(x => x.d != nd.dataset.nd); LS.set('notes', notes); return renderTools(); }
   if (!l) return;
@@ -913,6 +920,7 @@ const INTRO = [
   {art: 'feedback', t: 'Feedback & Updates', p: 'Feedback mit Vorauswahl findest du in den Einstellungen. Neue Versionen findet LaserWerk bei jedem Öffnen selbst.'}
 ];
 const NEWS = [
+  {v: '3.4', art: 'level', t: 'Wasserwaage: Lage wählbar', p: 'Flach liegend zeigt die Libelle jetzt „lange Seite“ und „kurze Seite“ – egal wie herum du das Handy hinlegst. Die Lage-Erkennung ist robuster, und mit „Immer flach“ oder „Immer Kante“ legst du sie fest. Die kleine Zeile darunter zeigt die Rohwerte des Sensors.'},
   {v: '3.3', art: 'level', t: 'Ruhige Wasserwaage', p: 'Die Wasserwaage rechnet jetzt direkt mit dem Schwerkraftsensor – kein Springen mehr, auch nicht quer. Sie erkennt selbst flach, hochkant oder quer und dreht die Anzeige mit, damit du sie lesen kannst. Ausreißer werden geschluckt, „● ruhig“ zeigt, wann der Wert steht. Nullpunkt gilt je Lage.'},
   {v: '3.2', art: 'grid', t: 'Flächen je Raum', p: 'Material → Flächen: für jeden Raum die Quadratmeter direkt eintragen, z. B. ausgemessen oder aus dem Bauplan. Daneben steht die Fläche aus dem Plan, unten die Summe, die in die Menge eingeht. Ausgeschlossene Bereiche werden jetzt automatisch abgezogen.'},
   {v: '3.1', art: 'scene', t: 'Türdurchgänge messen', p: 'Messen → „Türen“: Die ganze Etage erscheint, du tippst mitten in einen Durchgang – die App legt dort eine Tür ◆ an und erkennt die beiden Räume. Wert eingeben, fertig. Auto › springt von Tür zu Tür. Bestehende Messungen bleiben unberührt.'},

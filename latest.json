@@ -1,4 +1,4 @@
-{"app":"LaserWerk","package":"de.hitzler.laserwerk","version":"3.3","versionCode":28,
- "url":"https://raw.githubusercontent.com/catcar727/LaserWerk/main/apk/laserwerk-3.3-release.apk",
- "size":374145,"sha256":"e338b20d8c6a8bf951cedde0b0d0173a6b1c31595d78371eceb5568469db46c8","date":"2026-12-25",
- "notes":"Wasserwaage neu: Schwerkraftsensor statt Euler-Winkel – kein Springen mehr, auch quer. Erkennt flach, hochkant und quer und dreht die Anzeige mit. Ausreißerfilter und Ruhe-Anzeige, Nullpunkt je Lage."}
+{"app":"LaserWerk","package":"de.hitzler.laserwerk","version":"3.4","versionCode":29,
+ "url":"https://raw.githubusercontent.com/catcar727/LaserWerk/main/apk/laserwerk-3.4-release.apk",
+ "size":374145,"sha256":"d3c95cc6a27740fbe9f9a015eda3ea5b8ef23a593601d4aba75625ff64bede43","date":"2026-12-25",
+ "notes":"Wasserwaage: robustere Lage-Erkennung, Lage fest wählbar (Immer flach / Immer Kante), Libelle zeigt lange und kurze Seite, Sensor-Rohwerte zur Kontrolle."}

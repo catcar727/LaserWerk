@@ -150,3 +150,5 @@ nav{padding-left:6px;padding-right:6px}nav button{flex:1 1 auto;font-size:12px;l
 .lvsub{font-size:14px;color:var(--tx2);margin-top:8px;font-variant-numeric:tabular-nums}
 .lvlean{font-size:12.5px;color:var(--warm);margin-top:6px;min-height:16px}
 .lvhint{text-align:center;font-size:12.5px;margin:4px 0 2px}
+.lvforce{justify-content:center;margin:6px 0 2px}.lvforce .chip{font-size:12px;padding:6px 11px}
+.lvdiag{text-align:center;font-size:10.5px;color:var(--mu);font-variant-numeric:tabular-nums;margin-top:2px}
