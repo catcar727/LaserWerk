@@ -212,10 +212,38 @@ public class MainActivity extends Activity {
     @Override
     public void onBackPressed() { handleBack(); }
 
+    /* ---- Lagesensor für die Wasserwaage: Schwerkraftvektor statt Euler-Winkel (kein Springen bei hochkant/quer) ---- */
+    private boolean gravOn = false;
+    private long gravLast = 0;
+    private final android.hardware.SensorEventListener gravL = new android.hardware.SensorEventListener() {
+        @Override public void onSensorChanged(android.hardware.SensorEvent e) {
+            long t = android.os.SystemClock.uptimeMillis();
+            if (t - gravLast < 30) return; gravLast = t;
+            js("window.onGrav&&onGrav(" + e.values[0] + "," + e.values[1] + "," + e.values[2] + "," + (e.sensor.getType() == android.hardware.Sensor.TYPE_GRAVITY ? 1 : 0) + ")");
+        }
+        @Override public void onAccuracyChanged(android.hardware.Sensor s, int a) {}
+    };
+    private void gravRegister(boolean on) {
+        android.hardware.SensorManager sm = (android.hardware.SensorManager) getSystemService(SENSOR_SERVICE);
+        if (sm == null) return;
+        sm.unregisterListener(gravL);
+        if (!on) return;
+        android.hardware.Sensor g = sm.getDefaultSensor(android.hardware.Sensor.TYPE_GRAVITY);
+        if (g == null) g = sm.getDefaultSensor(android.hardware.Sensor.TYPE_ACCELEROMETER);
+        if (g != null) sm.registerListener(gravL, g, android.hardware.SensorManager.SENSOR_DELAY_GAME);
+    }
+
     @Override
     protected void onResume() {
         super.onResume();
+        if (gravOn) gravRegister(true);
         if (ready) js("window.onResume&&onResume()");
+    }
+
+    @Override
+    protected void onPause() {
+        gravRegister(false);
+        super.onPause();
     }
 
     @Override
@@ -574,6 +602,8 @@ public class MainActivity extends Activity {
                 return l.get(0);
             } catch (Exception e) { return null; }
         }
+        @JavascriptInterface public boolean hasGrav() { return true; }
+        @JavascriptInterface public void grav(boolean on) { gravOn = on; h.post(() -> gravRegister(on)); }
         @JavascriptInterface public boolean musicAccess() {
             String en = android.provider.Settings.Secure.getString(getContentResolver(), "enabled_notification_listeners");
             return en != null && en.contains(getPackageName());

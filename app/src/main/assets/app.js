@@ -4,7 +4,7 @@
 const N = window.N || null;
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const esc = t => String(t == null ? '' : t).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
-const VER = N ? N.version() : '3.2';
+const VER = N ? N.version() : '3.3';
 const APP = 'LaserWerk', UPD_REPO = 'catcar727/laserwerk';
 const UPD_URL = 'https://raw.githubusercontent.com/' + UPD_REPO + '/main/latest.json';
 const LS = {
@@ -621,24 +621,64 @@ $('#learnBody').addEventListener('click', e => {
 });
 
 /* ================= Werkzeuge ================= */
-let tool = 'level', ori = {b: 0, g: 0}, oriOk = false, lvSrc = 'phone';
-const lvCal = Object.assign({b: 0, g: 0}, LS.get('lvCal', {}));
-window.addEventListener('deviceorientation', e => {
-  if (e.beta == null) return; oriOk = true;
-  ori.b = ori.b * .7 + e.beta * .3; ori.g = ori.g * .7 + e.gamma * .3;
-  if (view === 'tools' && tool === 'level') drawLevel();
-});
+let tool = 'level', oriOk = false, lvSrc = 'phone';
+const lvCal = Object.assign({fx: 0, fy: 0, e: 0, lx: 0, ly: 0}, LS.get('lvCal', {}));
+/* Wasserwaage 3.3: rechnet mit dem Schwerkraftvektor statt mit Euler-Winkeln.
+   Euler-Winkel (beta/gamma) springen, sobald das Handy hochkant oder quer steht – der Vektor nicht. */
+const LV = {g: null, t: 0, mode: 'flat', hist: [], shown: {}, steady: false};
+function lvMode(x, y, z) {
+  const ax = Math.abs(x), ay = Math.abs(y), az = Math.abs(z), m = LV.mode;
+  /* Hysterese: Modus wechselt erst, wenn die neue Achse klar dominiert */
+  if (m === 'flat') { if (az < 0.6) return ax > ay ? 'land' : 'port'; return 'flat'; }
+  if (az > 0.8) return 'flat';
+  if (m === 'port' && ax > ay * 1.35) return 'land';
+  if (m === 'land' && ay > ax * 1.35) return 'port';
+  return m;
+}
+window.onGrav = (x, y, z) => {
+  const n = Math.hypot(x, y, z); if (!(n > 3)) return; x /= n; y /= n; z /= n; oriOk = true;
+  /* Median der letzten 9 Werte schluckt einzelne Ausreißer (Stöße, Vibration) */
+  LV.raw = (LV.raw || []).concat([[x, y, z]]).slice(-9);
+  const med = i => { const v = LV.raw.map(r => r[i]).sort((p, q) => p - q); return v[v.length >> 1]; };
+  x = med(0); y = med(1); z = med(2);
+  const now = performance.now(), dt = LV.t ? Math.min(0.2, (now - LV.t) / 1000) : 0.03; LV.t = now;
+  if (!LV.g) LV.g = [x, y, z];
+  /* Bewegungsabhängige Glättung: ruhig = stark geglättet (präzise), Bewegung = schnell folgen */
+  const d = Math.hypot(x - LV.g[0], y - LV.g[1], z - LV.g[2]), tau = d > 0.03 ? 0.08 : d > 0.01 ? 0.25 : 0.6, a = 1 - Math.exp(-dt / tau);
+  LV.g = LV.g.map((v, i) => v + ([x, y, z][i] - v) * a);
+  LV.hist.push(d); if (LV.hist.length > 20) LV.hist.shift();
+  LV.steady = LV.hist.length > 12 && LV.hist.reduce((t, v) => t + v, 0) / LV.hist.length < 0.004;
+  LV.mode = lvMode(...LV.g);
+  if (view === 'tools' && tool === 'level' && lvSrc === 'phone') drawLevel();
+};
+/* Fallback ohne native Sensoren (Browser) */
+window.addEventListener('devicemotion', e => { if (N && N.hasGrav) return; const g = e.accelerationIncludingGravity; if (g && g.x != null) onGrav(g.x, g.y, g.z); });
+function lvAngles() {
+  const [x, y, z] = LV.g || [0, 0, 1], R = 180 / Math.PI;
+  if (LV.mode === 'flat') return {mode: 'flat', ax: Math.atan2(x, z) * R - lvCal.fx, ay: Math.atan2(y, z) * R - lvCal.fy};
+  const th = Math.atan2(x, y) * R, rot = Math.round(th / 90) * 90;
+  return {mode: LV.mode, rot: ((rot % 360) + 360) % 360, e: th - rot - lvCal.e, lean: Math.atan2(z, Math.hypot(x, y)) * R};
+}
+/* Anzeige nur ändern, wenn sich der Wert um mehr als die halbe Stelle bewegt (kein Zappeln der Ziffern) */
+function lvShow(k, v, step) { const o = LV.shown[k]; if (o == null || Math.abs(v - o) >= step * 0.6) LV.shown[k] = Math.round(v / step) * step; return LV.shown[k]; }
+function lvSet(on) { if (N && N.grav) N.grav(!!on); }
 const deg2pc = d => Math.tan(d * Math.PI / 180) * 100;
 const num = v => parseFloat(String(v).replace(',', '.'));
 function renderTools() {
   $$('#toolTabs .chip').forEach(c => c.classList.toggle('on', c.dataset.t === tool));
   let h = '';
   if (tool === 'level') {
-    h = `<div class="chips" id="lvSrc" style="justify-content:center;margin:4px 0 6px"><button class="chip ${lvSrc === 'phone' ? 'on' : ''}" data-src="phone">Handy</button><button class="chip ${lvSrc === 'laser' ? 'on' : ''}" data-src="laser">Laser${conn === 'on' ? '' : ' (nicht verbunden)'}</button></div><div class="lvl" id="lvl"><div class="c"></div><div class="b" id="lvB"></div></div>
-      <div class="lvlnum"><div id="lvX">0,0°<small>links/rechts</small></div><div id="lvY">0,0°<small>vorne/hinten</small></div></div>
-      <div class="bar1" id="bar1"><i id="barI"></i></div><div class="muted" style="text-align:center;font-size:12px" id="barT">Handy hochkant an eine Kante halten</div>
+    h = `<div class="chips" id="lvSrc" style="justify-content:center;margin:4px 0 6px"><button class="chip ${lvSrc === 'phone' ? 'on' : ''}" data-src="phone">Handy</button><button class="chip ${lvSrc === 'laser' ? 'on' : ''}" data-src="laser">Laser${conn === 'on' ? '' : ' (nicht verbunden)'}</button></div>
+      <div class="lvbox" id="lvBox">
+        <div class="lvflat" id="lvFlat"><div class="lvl" id="lvl"><div class="c"></div><div class="b" id="lvB"></div></div>
+          <div class="lvlnum"><div id="lvX">0,0°<small>links/rechts</small></div><div id="lvY">0,0°<small>vorne/hinten</small></div></div></div>
+        <div class="lvedge" id="lvEdge" hidden><div class="lvrot" id="lvRot">
+          <div class="lvtube" id="lvTube"><i class="m l"></i><i class="m r"></i><b id="lvTB"></b></div>
+          <div class="lvbig" id="lvBig">0,0°</div><div class="lvsub" id="lvSub">0,00 % · 0,0 mm/m</div><div class="lvlean" id="lvLean"></div></div></div>
+      </div>
+      <div class="muted lvhint" id="lvHint">Flach hinlegen = Libelle · an eine Kante halten (hoch oder quer) = Balken</div>
       <div class="big-row"><button class="btn" data-tl="cal">Nullpunkt setzen</button><button class="btn" data-tl="calReset">Zurücksetzen</button></div>
-      <p class="muted" style="font-size:12.5px;line-height:1.5">Flach hinlegen für die Libelle, an eine Kante halten für die Balken-Anzeige. Prüft z. B., ob der Laser-Untergrund im Selbstnivellier-Bereich von ±4° liegt.</p>
+      <p class="muted" style="font-size:12.5px;line-height:1.5">Die Anzeige erkennt selbst, ob das Handy flach liegt, hochkant oder quer steht, und dreht sich mit. „ruhig“ heißt: Der Wert steht. Nullpunkt gilt je Lage (flach bzw. Kante). Genauer als jeder Nullpunkt: einmal messen, Handy um 180° drehen, nochmal messen – der Mittelwert ist die wahre Neigung.</p>
       ${lvSrc === 'laser' ? '<p class="muted" style="font-size:12.5px;line-height:1.5">Quelle Laser: Der Laser meldet seine eigene Neigung. Stell ihn auf eine Fläche, um sie zu prüfen – z. B. ein Brett oder eine Fensterbank.</p>' : oriOk || !N ? '' : '<p class="tagw" style="font-size:12.5px">Warte auf den Lagesensor …</p>'}`;
   } else if (tool === 'slope') {
     const s = LS.get('slope', {len: 200, pc: 2, mm: ''});
@@ -669,17 +709,30 @@ function renderTools() {
   if (tool === 'level') drawLevel();
 }
 function drawLevel() {
-  const B = $('#lvB'); if (!B) return;
+  if (!$('#lvBox')) return;
   const useL = lvSrc === 'laser' && tilt;
-  const b = useL ? tilt.y - (lvCal.ly || 0) : ori.b - lvCal.b, g = useL ? -(tilt.x - (lvCal.lx || 0)) : ori.g - lvCal.g;
-  const flat = Math.abs(ori.b) < 45;
-  const cx = Math.max(-1, Math.min(1, g / 10)) * 95, cy = Math.max(-1, Math.min(1, b / 10)) * 95;
-  B.style.transform = `translate(${-cx}px,${-cy}px)`;
-  $('#lvl').classList.toggle('ok', Math.abs(b) < .3 && Math.abs(g) < .3);
-  $('#lvX').firstChild.nodeValue = fmt(g) + '°'; $('#lvY').firstChild.nodeValue = fmt(b) + '°';
-  const edge = flat ? g : g; const bx = Math.max(-1, Math.min(1, edge / 5)) * 120;
-  $('#barI').style.transform = `translateX(${-bx}px)`; $('#bar1').classList.toggle('ok', Math.abs(edge) < .3);
-  $('#barT').textContent = fmt(Math.abs(edge), 2) + '° · ' + fmt(Math.abs(deg2pc(edge)), 2) + ' % · ' + fmt(Math.abs(deg2pc(edge)) * 10, 1) + ' mm/m';
+  const A = useL ? {mode: 'flat', ax: -(tilt.x - (lvCal.lx || 0)), ay: tilt.y - (lvCal.ly || 0)} : lvAngles();
+  const flat = A.mode === 'flat';
+  $('#lvFlat').hidden = !flat; $('#lvEdge').hidden = flat;
+  const st = LV.steady || useL;
+  $('#lvHint').innerHTML = (st ? '<b class="tagok">● ruhig</b> · ' : '<span class="muted">● bewegt</span> · ') + (flat ? 'flach – Libelle' : A.mode === 'land' ? 'quer an der Kante' : 'hochkant an der Kante');
+  if (flat) {
+    const x = lvShow('fx', A.ax, 0.1), y = lvShow('fy', A.ay, 0.1);
+    const cx = Math.max(-1, Math.min(1, A.ax / 8)) * 95, cy = Math.max(-1, Math.min(1, A.ay / 8)) * 95;
+    $('#lvB').style.transform = `translate(${cx}px,${-cy}px)`;
+    $('#lvl').classList.toggle('ok', Math.abs(A.ax) < .25 && Math.abs(A.ay) < .25);
+    $('#lvX').firstChild.nodeValue = fmt(x) + '°'; $('#lvY').firstChild.nodeValue = fmt(y) + '°';
+    return;
+  }
+  /* Kante: Inhalt so drehen, dass er für dich aufrecht steht; Blase wandert zum höheren Ende */
+  $('#lvRot').style.transform = `rotate(${A.rot}deg)`;
+  const e = lvShow('e', A.e, 0.05), pc = Math.tan(A.e * Math.PI / 180) * 100;
+  const bx = Math.max(-1, Math.min(1, A.e / 4)) * 120;
+  $('#lvTB').style.transform = `translateX(${bx}px)`;
+  const ok = Math.abs(A.e) < .15; $('#lvTube').classList.toggle('ok', ok); $('#lvBig').classList.toggle('ok', ok);
+  $('#lvBig').textContent = fmt(Math.abs(e), 2) + '°';
+  $('#lvSub').textContent = fmt(Math.abs(lvShow('pc', pc, 0.01)), 2) + ' % · ' + fmt(Math.abs(lvShow('mm', pc * 10, 0.1)), 1) + ' mm/m' + (Math.abs(A.e) >= .15 ? (A.e > 0 ? ' · rechts höher' : ' · links höher') : '');
+  $('#lvLean').textContent = Math.abs(A.lean) > 6 ? 'Handy ' + fmt(Math.abs(A.lean), 0) + '° gekippt – senkrechter halten' : '';
 }
 function calcSlope() {
   const len = num($('#sLen').value), pc = num($('#sPc').value);
@@ -704,15 +757,18 @@ function calcGrid() {
   $('#gRes').innerHTML = `<div class="result">${fmt(gap, 1)} cm<small>Abstand zwischen den Stücken</small></div>` +
     items.map((it, i) => `<div class="rowx"><div class="l">Stück ${i + 1}<small>links ${fmt(it[0], 1)} · rechts ${fmt(it[2], 1)} cm</small></div><span class="tagok">Mitte ${fmt(it[1], 1)} cm</span></div>`).join('');
 }
-$('#toolTabs').addEventListener('click', e => { const c = e.target.closest('[data-t]'); if (!c) return; tool = c.dataset.t; renderTools(); });
+$('#toolTabs').addEventListener('click', e => { const c = e.target.closest('[data-t]'); if (!c) return; tool = c.dataset.t; lvSet(view === 'tools' && tool === 'level'); renderTools(); });
 $('#toolBody').addEventListener('click', e => {
   const t = e.target, l = t.closest('[data-tl]');
   const sr = t.closest('[data-src]'); if (sr) { lvSrc = sr.dataset.src; return renderTools(); }
   const ns = t.closest('[data-ns]'); if (ns) { const n = notes.find(x => x.d == ns.dataset.ns); if (n) N ? N.share('Notiz', n.t) : toast(n.t); return; }
   const nd = t.closest('[data-nd]'); if (nd) { notes = notes.filter(x => x.d != nd.dataset.nd); LS.set('notes', notes); return renderTools(); }
   if (!l) return;
-  if (l.dataset.tl === 'cal') { if (lvSrc === 'laser' && tilt) { lvCal.lx = tilt.x; lvCal.ly = tilt.y; } else { lvCal.b = ori.b; lvCal.g = ori.g; } LS.set('lvCal', lvCal); toast('Nullpunkt gesetzt'); }
-  if (l.dataset.tl === 'calReset') { lvCal.b = 0; lvCal.g = 0; lvCal.lx = 0; lvCal.ly = 0; LS.set('lvCal', lvCal); toast('Nullpunkt zurückgesetzt'); }
+  if (l.dataset.tl === 'cal') {
+    if (lvSrc === 'laser' && tilt) { lvCal.lx = tilt.x; lvCal.ly = tilt.y; toast('Nullpunkt Laser gesetzt'); }
+    else { const A0 = lvAngles(); if (A0.mode === 'flat') { lvCal.fx += A0.ax; lvCal.fy += A0.ay; toast('Nullpunkt flach gesetzt'); } else { lvCal.e += A0.e; toast('Nullpunkt Kante gesetzt'); } }
+    LS.set('lvCal', lvCal); LV.shown = {}; drawLevel(); }
+  if (l.dataset.tl === 'calReset') { Object.assign(lvCal, {fx: 0, fy: 0, e: 0, lx: 0, ly: 0}); LS.set('lvCal', lvCal); LV.shown = {}; toast('Nullpunkt zurückgesetzt'); drawLevel(); }
   if (l.dataset.tl === 'nAdd') { const v = $('#nT').value.trim(); if (!v) return; notes.push({t: v, d: Date.now()}); LS.set('notes', notes); renderTools(); }
 });
 
@@ -728,6 +784,7 @@ function show(v) {
   $$('#nav button').forEach(b => b.classList.toggle('on', b.dataset.v === (navSel || (v === 'learn' ? 'set' : v))));
   if (v === 'laser') { renderLaser(); renderHero(); }
   if (v === 'tools') renderTools();
+  lvSet(v === 'tools' && tool === 'level');
   if (v === 'learn') renderLearn();
   if (v === 'set') renderSettings();
   if (v === 'mess') MS.render(); else if (N) N.keepScreen(cfg.keepScreen && conn === 'on');
@@ -856,6 +913,7 @@ const INTRO = [
   {art: 'feedback', t: 'Feedback & Updates', p: 'Feedback mit Vorauswahl findest du in den Einstellungen. Neue Versionen findet LaserWerk bei jedem Öffnen selbst.'}
 ];
 const NEWS = [
+  {v: '3.3', art: 'level', t: 'Ruhige Wasserwaage', p: 'Die Wasserwaage rechnet jetzt direkt mit dem Schwerkraftsensor – kein Springen mehr, auch nicht quer. Sie erkennt selbst flach, hochkant oder quer und dreht die Anzeige mit, damit du sie lesen kannst. Ausreißer werden geschluckt, „● ruhig“ zeigt, wann der Wert steht. Nullpunkt gilt je Lage.'},
   {v: '3.2', art: 'grid', t: 'Flächen je Raum', p: 'Material → Flächen: für jeden Raum die Quadratmeter direkt eintragen, z. B. ausgemessen oder aus dem Bauplan. Daneben steht die Fläche aus dem Plan, unten die Summe, die in die Menge eingeht. Ausgeschlossene Bereiche werden jetzt automatisch abgezogen.'},
   {v: '3.1', art: 'scene', t: 'Türdurchgänge messen', p: 'Messen → „Türen“: Die ganze Etage erscheint, du tippst mitten in einen Durchgang – die App legt dort eine Tür ◆ an und erkennt die beiden Räume. Wert eingeben, fertig. Auto › springt von Tür zu Tür. Bestehende Messungen bleiben unberührt.'},
   {v: '3.1', art: 'grid', t: 'Zielhöhe an den Türen ausrichten', p: 'Auswerten → Türdurchgänge: alle Türen mit ihrer Höhe im Vergleich zu den Räumen daneben. Mit „Zielhöhe ausrichten an: Türen“ wählst du höchste Tür, Ø aller Türen, tiefste Tür oder eine bestimmte – plus wie viel Schicht an der Tür liegen soll.'},
@@ -943,7 +1001,7 @@ function askPermsOnce() {
 const FB = {
   type: ['Lob', 'Fehler', 'Idee / Wunsch', 'Frage'],
   area: ['Verbindung', 'Linien', 'Messen', 'Heatmap', 'Export', 'Lernen', 'Fernbedienung', 'Szenen', 'Auto-Aus', 'Werkzeuge', 'Lino', 'Updates', 'Design', 'Sonstiges'],
-  quick: ['Laser wird nicht gefunden', 'Verbindung bricht ab', 'Linie schaltet nicht', 'Falsche Linie schaltet', 'Laser antwortet nicht', 'Taste wird nicht erkannt', 'Wasserwaage ungenau', 'Update klappt nicht', 'Gefällt mir sehr']
+  quick: ['Laser wird nicht gefunden', 'Verbindung bricht ab', 'Linie schaltet nicht', 'Falsche Linie schaltet', 'Laser antwortet nicht', 'Taste wird nicht erkannt', 'Wasserwaage ungenau', 'Wasserwaage springt', 'Update klappt nicht', 'Gefällt mir sehr']
 };
 const fbSel = {type: 'Lob', area: new Set(), quick: new Set(), rate: 0};
 function fbRender() {

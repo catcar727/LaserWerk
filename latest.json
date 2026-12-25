@@ -1,4 +1,4 @@
-{"app":"LaserWerk","package":"de.hitzler.laserwerk","version":"3.2","versionCode":27,
- "url":"https://raw.githubusercontent.com/catcar727/LaserWerk/main/apk/laserwerk-3.2-release.apk",
- "size":370049,"sha256":"c9b0d933699d5ed7e13d2f0865628431f29f06e591ab3cac7f693bc9fdb26ee9","date":"2026-12-17",
- "notes":"Flächen je Raum direkt unter Material eintragen, mit Plan-Fläche und Summe. Ausgeschlossene Bereiche werden von der Fläche abgezogen."}
+{"app":"LaserWerk","package":"de.hitzler.laserwerk","version":"3.3","versionCode":28,
+ "url":"https://raw.githubusercontent.com/catcar727/LaserWerk/main/apk/laserwerk-3.3-release.apk",
+ "size":374145,"sha256":"e338b20d8c6a8bf951cedde0b0d0173a6b1c31595d78371eceb5568469db46c8","date":"2026-12-25",
+ "notes":"Wasserwaage neu: Schwerkraftsensor statt Euler-Winkel – kein Springen mehr, auch quer. Erkennt flach, hochkant und quer und dreht die Anzeige mit. Ausreißerfilter und Ruhe-Anzeige, Nullpunkt je Lage."}
